@@ -1,0 +1,182 @@
+{
+  "OBS-E01": {
+    "clausula": "7.1, 7.2",
+    "severidad": "NO CUMPLE",
+    "plantilla": "Empalme en {pos} km con {val} dB supera el máximo individual de 0,10 dB (7.2). Está dentro del límite excepcional de 0,25 dB (8.1.3), aceptable solo con justificación documentada. Se recomienda reempalmar."
+  },
+  "OBS-E02": {
+    "clausula": "7.2",
+    "severidad": "NO CUMPLE",
+    "plantilla": "Empalme defectuoso en {pos} km ({val} dB): supera 0,10 dB (7.2) y el límite excepcional de 0,25 dB. Revisar corte, limpieza y alineación; rehacer la fusión."
+  },
+  "OBS-E03": {
+    "clausula": "7.2",
+    "severidad": "NO CUMPLE",
+    "plantilla": "Pérdida elevada en {pos} km ({val} dB). Además de una fusión deficiente, es compatible con fibra mal acomodada en la bandeja o curvatura en la caja de empalme. Comparar con la medida en la otra ventana."
+  },
+  "OBS-E04": {
+    "clausula": "7.1, 7.2",
+    "severidad": "NO CUMPLE",
+    "plantilla": "Atenuación puntual severa en {pos} km ({val} dB): macrocurvatura severa, fibra pellizcada o daño mecánico. Localizar en campo a {pos} km ópticos ({pos_fisica} km físicos) e intervenir antes de entregar."
+  },
+  "OBS-E05": {
+    "clausula": "7.2",
+    "severidad": "NO CONCLUYENTE",
+    "plantilla": "Ganancia aparente de {val} dB en {pos} km, típica de diferencias de retrodispersión entre fibras. No es concluyente: medir en sentido inverso y promediar (8.1.5)."
+  },
+  "OBS-E06": {
+    "clausula": "7.2",
+    "severidad": "NO CUMPLE",
+    "plantilla": "La media bidireccional del empalme en {pos} km es negativa ({val} dB), fuera de la tolerancia de −0,01 dB: revisar la calidad de las medidas."
+  },
+  "OBS-E07": {
+    "clausula": "7.2",
+    "severidad": "NO CUMPLE",
+    "plantilla": "El evento en {pos} km tiene reflectancia {refl} dB: un empalme por fusión no admite reflexión (7.2). Posible empalme mecánico, conector no documentado o fisura."
+  },
+  "OBS-E08": {
+    "clausula": "7.2",
+    "severidad": "NO CUMPLE",
+    "plantilla": "El empalme en {pos} km pierde más en 3.ª ventana que en 2.ª ({dif} dB): indica curvatura en el empalme o mala calidad de la medida (7.2)."
+  },
+  "OBS-E09": {
+    "clausula": "7.2",
+    "severidad": "NO CUMPLE",
+    "plantilla": "El evento de {pos} km aparece a 1550 nm ({val} dB) y no a 1310 nm: la pérdida crece con la longitud de onda, firma de una curvatura (7.2). Revisar la caja o la bandeja."
+  },
+  "OBS-C01": {
+    "clausula": "7.3",
+    "severidad": "NO CUMPLE",
+    "plantilla": "Conector en {pos} km con {val} dB supera 0,50 dB (7.3). Limpiar, inspeccionar con microscopio y reconectar; si persiste, reemplazar el pigtail."
+  },
+  "OBS-C02": {
+    "clausula": "7.3",
+    "severidad": "NO CUMPLE",
+    "plantilla": "Reflectancia de {refl} dB en {pos} km, peor que {umbral} dB exigidos para {tipo} (7.3)."
+  },
+  "OBS-C03": {
+    "clausula": "7.3",
+    "severidad": "NO CUMPLE",
+    "plantilla": "Reflectancia muy alta ({refl} dB) en {pos} km: conector sucio, dañado, mal acoplado o de pulido PC donde se esperaba APC. Riesgo para transmisores sensibles a reflexiones."
+  },
+  "OBS-C04": {
+    "clausula": "7.3",
+    "severidad": "NO CUMPLE",
+    "plantilla": "La media de los conectores del repartidor {id} es {val} dB, mayor que 0,40 dB (7.3)."
+  },
+  "OBS-S01": {
+    "clausula": "7.1",
+    "severidad": "TOLERANCIA",
+    "plantilla": "Sección {ini}–{fin} km con {val} dB/km: supera {lim} dB/km pero entra en la tolerancia de {tol} dB/km (7.1); cuenta para el límite del 10 %."
+  },
+  "OBS-S02": {
+    "clausula": "7.1",
+    "severidad": "NO CUMPLE",
+    "plantilla": "Sección {ini}–{fin} km con {val} dB/km supera incluso el máximo tolerado de {tol} dB/km (7.1): fibra degradada, tensión o microcurvaturas en el tendido, o eventos no resueltos por el pulso."
+  },
+  "OBS-S03": {
+    "clausula": "7.1",
+    "severidad": "NO CUMPLE",
+    "plantilla": "{n} de {N} secciones ({pct} %) están en tolerancia o media ponderada ≥ límite; la Norma admite como máximo el 10 % con media ponderada inferior al límite (7.1)."
+  },
+  "OBS-S04": {
+    "clausula": "8.1.2",
+    "severidad": "INFORMATIVO",
+    "plantilla": "La sección {ini}–{fin} km mide {long} m: no hay zona lineal suficiente (< máx(200 m, 2·Δz)) y su pendiente ({val} dB/km) no se evalúa (8.1.2). Si interesa, medir con pulso más corto."
+  },
+  "OBS-S05": {
+    "clausula": "7.1, 8.1.2",
+    "severidad": "INFORMATIVO",
+    "plantilla": "En la sección {ini}–{fin} km el equipo reporta {val} dB/km, pero la diferencia de niveles da {val2} dB/km: la sección está contaminada por un evento vecino. Verificar con marcadores dentro de la zona lineal (8.1.2)."
+  },
+  "OBS-L01": {
+    "clausula": "7.2",
+    "severidad": "NO CUMPLE",
+    "plantilla": "La media de los {N} empalmes de fusión es {val} dB, mayor que 0,08 dB (7.2)."
+  },
+  "OBS-L02": {
+    "clausula": "8.1.5",
+    "severidad": "INFORMATIVO",
+    "plantilla": "La traza termina en {pos} km, el límite del alcance configurado ({alc} km): no se midió el extremo. Repetir con alcance de al menos el doble del trayecto (8.1.5)."
+  },
+  "OBS-L03": {
+    "clausula": "8.1.4",
+    "severidad": "INFORMATIVO",
+    "plantilla": "Extremo en {pos} km con reflectancia {refl} dB. Sin bobina de recepción no se puede evaluar el conector del extremo (8.1.4)."
+  },
+  "OBS-L04": {
+    "clausula": "8.1.2",
+    "severidad": "INFORMATIVO",
+    "plantilla": "No se identifica bobina de lanzamiento de 1000 m o más: el conector de origen y los eventos de los primeros cientos de metros no son evaluables (8.1.2)."
+  },
+  "OBS-L05": {
+    "clausula": "8.1.5",
+    "severidad": "INFORMATIVO",
+    "plantilla": "Pulso de {pulso} para un tramo de {L} km; la tabla 8.1.5 fija un máximo de {max}. Pérdida de resolución: posibles eventos fusionados."
+  },
+  "OBS-L06": {
+    "clausula": "8.1.2",
+    "severidad": "INFORMATIVO",
+    "plantilla": "Medición a {lambda} nm, fuera de 2.ª y 3.ª ventana: la pendiente no está normada. Se usa {val} dB/km declarado por el usuario y el veredicto es referencial."
+  },
+  "OBS-L07": {
+    "clausula": "8.2.4",
+    "severidad": "INFORMATIVO",
+    "plantilla": "Pérdida medida {med} dB frente a ATE = {ate} dB (8.2.4): el enlace pierde {dif} dB más de lo admisible."
+  },
+  "OBS-L08": {
+    "clausula": "—",
+    "severidad": "INFORMATIVO",
+    "plantilla": "La suma de secciones y eventos ({suma} dB) no coincide con la pérdida de tramo ({tramo} dB). Revisar la extracción antes de confiar en el análisis."
+  },
+  "OBS-L09": {
+    "clausula": "10",
+    "severidad": "INFORMATIVO",
+    "plantilla": "Calibración del {cal} y medición del {fecha}: más de un año sin calibrar (apartado 10)."
+  },
+  "OBS-L10": {
+    "clausula": "12.1",
+    "severidad": "INFORMATIVO",
+    "plantilla": "La fecha registrada ({fecha}) no es plausible o es ambigua: verificar reloj del equipo y registrar la fecha real de la medida (Anexo I)."
+  },
+  "OBS-L11": {
+    "clausula": "7.2, 7.3",
+    "severidad": "INFORMATIVO",
+    "plantilla": "Solo se dispone del sentido {sentido}. 7.2 y 7.3 exigen la media de los dos sentidos: el veredicto es preliminar."
+  },
+  "OBS-L12": {
+    "clausula": "8.1.2",
+    "severidad": "INFORMATIVO",
+    "plantilla": "Los eventos en {pos1} y {pos2} km están más cerca que la resolución del pulso: el máximo admisible del evento combinado es la suma de los máximos individuales (8.1.2)."
+  },
+  "OBS-L13": {
+    "clausula": "7.4",
+    "severidad": "NO CUMPLE",
+    "plantilla": "PMD de {val} ps/√km supera el máximo de 0,5 ps/√km para fibra instalada (7.4)."
+  },
+  "OBS-L14": {
+    "clausula": "—",
+    "severidad": "INFORMATIVO",
+    "plantilla": "El equipo marcó «{estado}» con sus propios umbrales (o sin umbrales: «None»); este veredicto aplica los de la Norma y puede diferir. Un informe sin alarmas no es un informe conforme."
+  },
+  "OBS-L15": {
+    "clausula": "—",
+    "severidad": "INFORMATIVO",
+    "plantilla": "El valor {val} del evento {n} viene marcado como estimado («~») por el equipo: se muestra, pero no se usa para el veredicto."
+  },
+  "OBS-M01": {
+    "clausula": "7.2",
+    "severidad": "INFORMATIVO",
+    "plantilla": "Diagnóstico espectral Marcuse/Faustini en {pos} km: razón Γ(1550/1310) = {gamma} ({delta} dB). Severidad: {severidad_curv} (radio equivalente estimado {radio_mm}). Revisar radio de giro en bandeja."
+  },
+  "OBS-B01": {
+    "clausula": "7.2, 8.1.5",
+    "severidad": "INFORMATIVO",
+    "plantilla": "Empalme bidireccional en {pos} km: pérdida real {real} dB (A→B: {p_ab} dB, B→A: {p_ba} dB). Asimetría ΔK = {delta_k} dB sugiere desajuste de MFD (~{dmfd_pct} %) entre fibras empalmadas."
+  },
+  "OBS-K01": {
+    "clausula": "7.2",
+    "severidad": "INFORMATIVO",
+    "plantilla": "Falla correlacionada multi-fibra cerca de {pos} km ({n_fibras} fibras afectadas: {fibras}): indica daño en la caja de empalme o en el cable completo, no una fusión aislada."
+  }
+}

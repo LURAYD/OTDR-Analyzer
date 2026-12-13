@@ -1,0 +1,52 @@
+{
+  "norma": "Norma de Medidas de FO Monomodo - General, Ed. 6 (01/03/2023)",
+  "ventanas": {
+    "1310": {"tolerancia_nm": 35, "pendiente_max": 0.36, "pendiente_tolerada": 0.45},
+    "1550": {"tolerancia_nm": 35, "pendiente_max": 0.25, "pendiente_tolerada": 0.35}
+  },
+  "otras_longitudes_onda": { 
+    "1625": {"pendiente_max": null, "pendiente_tolerada": null}
+  },
+  "fraccion_secciones_tolerancia": 0.10,
+  "longitud_min_seccion_km": 0.2,
+  "empalme": {
+    "max_individual": 0.10,
+    "media_enlace": 0.08,
+    "minimo": -0.01,
+    "dif_1550_menos_1310": 0.02,
+    "admite_reflexion": false,
+    "excepcional_8_1_3": 0.25,
+    "media_pocos_empalmes_8_1_3": 0.20,
+    "pocos_empalmes": 5,
+    "mecanico_max": 0.40,
+    "mecanico_media": 0.20,
+    "mecanico_perdida_retorno_min": 40
+  },
+  "conector": {
+    "max_individual": 0.50,
+    "media_repartidor": 0.40,
+    "reflectancia_max": {
+      "SC/APC": -55.0,
+      "FC/UPC": -40.0,
+      "FC/SPC": -35.0
+    }
+  },
+  "pmd_max_ps_raiz_km": 0.5,
+  "ior_por_defecto": 1.467,
+  "bobina_min_m": 1000,
+  "pulso_max_ns": [
+    {"desde_km": 40, "max": 1000},
+    {"desde_km": 10, "max": 300},
+    {"desde_km": 0, "max": 100}
+  ],
+  "ate_8_2_4": {
+    "Ac": {"1310": 0.36, "1550": 0.25},
+    "Pe": 0.10,
+    "Pc": 0.50
+  },
+  "calibracion_max_dias": 365,
+  "tolerancia_cierre_dB": 0.02,
+  "tolerancia_emparejamiento_m": 50,
+  "medicion_unidireccional_autorizada": false,
+  "factor_helicoidal_por_defecto": 0.0
+}

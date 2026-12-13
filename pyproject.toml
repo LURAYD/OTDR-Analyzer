@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "imloptic"
+version = "0.1.0"
+description = "Analizador determinista multivendor de trazas OTDR conforme a Norma FO Monomodo Ed. 6"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pypdf==6.18.0",
+    "numpy==2.2.6",
+    "scipy==1.16.3",
+    "matplotlib==3.10.7",
+]
+
+[project.scripts]
+imloptic = "imloptic.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
