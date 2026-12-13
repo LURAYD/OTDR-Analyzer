@@ -27,7 +27,9 @@ def _extraer_tokens_xy(pagina) -> list[dict]:
         y = float(tm[5])
         fs = float(font_size) if font_size else 8.0
         ancho = max(len(t) * fs * 0.45, 4.0)
-        tokens.append({"x0": x0, "xc": x0 + ancho / 2.0, "y": y, "text": t})
+        x1 = x0 + ancho
+        tokens.append({"x0": x0, "x1": x1, "xc": x0 + ancho / 2.0, "y": y, "fs": round(fs, 1), "text": t})
+
 
     pagina.extract_text(visitor_text=visitor)
     return tokens

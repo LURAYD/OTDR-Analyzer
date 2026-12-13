@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+﻿from __future__ import annotations #Como dice el nombre, permite usar anotaciones de tipo que se refieren a clases que aún no han sido definidas en el momento de la anotación.
 
 from dataclasses import dataclass, field
 from typing import Optional
