@@ -22,17 +22,12 @@ def alinear_eventos_dp(
     pos_b: list[float],
     tolerancia_km: float,
 ) -> list[tuple[Optional[Evento], Optional[Evento], Optional[float], Optional[float]]]:
-    """
-    Alineamiento global óptimo 1D por Programación Dinámica (tipo Needleman-Wunsch).
-    Minimiza la distancia física total entre eventos dentro de `tolerancia_km`,
-    penalizando emparejar tipos incompatibles o dejar eventos sin pareja.
-    """
     m, n = len(evs_a), len(evs_b)
     INF = 1e9
     COSTO_GAP = 1.05
 
     dp = [[INF] * (n + 1) for _ in range(m + 1)]
-    back = [[0] * (n + 1) for _ in range(m + 1)]  # 1=diag, 2=up(gap_b), 3=left(gap_a)
+    back = [[0] * (n + 1) for _ in range(m + 1)]
     dp[0][0] = 0.0
 
     for i in range(1, m + 1):
@@ -45,15 +40,12 @@ def alinear_eventos_dp(
     for i in range(1, m + 1):
         for j in range(1, n + 1):
             dist = abs(pos_a[i - 1] - pos_b[j - 1])
-            # Opcion gap en B (avanza A)
             c_up = dp[i - 1][j] + COSTO_GAP
-            # Opcion gap en A (avanza B)
             c_left = dp[i][j - 1] + COSTO_GAP
 
             c_diag = INF
             if dist <= tolerancia_km:
                 ea, eb = evs_a[i - 1], evs_b[j - 1]
-                # Penalización suave si uno es conector reflexivo y el otro no
                 pen_tipo = 0.25 if (ea.tipo == "conector") != (eb.tipo == "conector") else 0.0
                 c_diag = dp[i - 1][j - 1] + (dist / max(tolerancia_km, 1e-6)) + pen_tipo
 
@@ -86,10 +78,6 @@ def alinear_eventos_dp(
 
 
 def _estimar_curvatura_marcuse(p1310: Optional[float], p1550: Optional[float]) -> tuple[Optional[float], Optional[str], str]:
-    """
-    Modelo espectral basado en Marcuse / Faustini & Martini (IEEE JLT, 1997) para fibra G.652.
-    Retorna (gamma = P1550/P1310, radio_estimado_mm, severidad).
-    """
     if p1550 is None:
         return None, None, "Moderada"
     if p1310 is None or p1310 <= 0.01:
@@ -114,9 +102,6 @@ def comparar_ventanas(
     cfg: dict,
     catalogo: CatalogoObservaciones | None = None,
 ) -> ResultadoVentanas:
-    """
-    Compara eventos intermedios entre 1310 nm y 1550 nm (Cláusula 7.2, regla R-72-W y OBS-E08/E09).
-    """
     if catalogo is None:
         catalogo = CatalogoObservaciones()
 
@@ -292,10 +277,6 @@ def analizar_bidireccional(
     cfg: dict,
     catalogo: CatalogoObservaciones | None = None,
 ) -> ResultadoBidireccional:
-    """
-    Empareja eventos A->B con B->A reflejados (x' = L_BA - x_BA) usando DP,
-    calcula pérdida real (P_AB + P_BA)/2 y asimetría ΔMFD.
-    """
     if catalogo is None:
         catalogo = CatalogoObservaciones()
 
@@ -305,7 +286,6 @@ def analizar_bidireccional(
     tol_km = max(tol_min_km, 2.0 * max(dz_ab, dz_ba))
 
     evs_ab = [e for e in med_ab.eventos if e.tipo not in ("inicio", "fin", "fin_alcance")]
-    # En B->A al reflejar x' = L - x, el orden de posiciones reflejadas queda invertido -> ordenar ascendente
     evs_ba_raw = [e for e in med_ba.eventos if e.tipo not in ("inicio", "fin", "fin_alcance")]
     pares_ba = sorted(
         [(max(0.0, med_ba.longitud_km - e.pos_km), e) for e in evs_ba_raw],
@@ -336,7 +316,6 @@ def analizar_bidireccional(
             if p1 is not None and p2 is not None:
                 real = (p1 + p2) / 2.0
                 delta_k = (p1 - p2) / 2.0
-                # ΔK ≈ 20 * log10(MFD2/MFD1)
                 dmfd_pct = (math.pow(10.0, abs(delta_k) / 20.0) - 1.0) * 100.0
                 if (p1 < 0 or p2 < 0) and not es_con:
                     ganancias_resueltas += 1

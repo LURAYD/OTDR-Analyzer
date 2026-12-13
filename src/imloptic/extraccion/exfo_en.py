@@ -15,10 +15,6 @@ from imloptic.normalizacion import (
     tiempo_a_segundos,
 )
 
-# En EXFO AXS:
-# "1 0.0000 Launch Level - - - -45.2 0.000"
-# "2 5.0992 Non-Reflective Fault 0.403 1.153"
-# "Fiber Section (5.0992 km) 0.750 0.147 0.750"
 FILA_SECCION_EN_RE = re.compile(
     rf"^Fiber Section\s*\(({NUM_RE})\s*km\)\s+({NUM_RE})\s+({NUM_RE})\s+({NUM_RE})$"
 )
@@ -28,13 +24,11 @@ FILA_EVENTO_EN_RE = re.compile(
 
 
 def _consumir_tokens_valores(resto_str: str) -> list[str]:
-    """Agrupa '- - -' como un solo token de valor faltante y separa el resto por espacio."""
     s = resto_str.replace("- - -", "---")
     return s.split()
 
 
 def extraer_exfo_en(ruta: str, reader: PdfReader | None = None) -> list[Medicion]:
-    """Extractor para informes EXFO AXS-100 en inglés (Lecturas 2 F1 y 3 F2)."""
     if reader is None:
         reader = PdfReader(ruta)
 
@@ -98,7 +92,6 @@ def extraer_exfo_en(ruta: str, reader: PdfReader | None = None) -> list[Medicion
     if m_rf_th and parsear_numero(m_rf_th.group(1)) is not None:
         umbrales_equipo["reflectancia_dB"] = float(parsear_numero(m_rf_th.group(1)))
 
-    # Localizar la tabla a partir de "Events table" (ignorando los números sueltos de la gráfica en pág 1)
     eventos_raw: list[dict] = []
     secciones_raw: list[dict] = []
     en_tabla = False

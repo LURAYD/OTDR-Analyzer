@@ -1,8 +1,8 @@
 # IMLOptic
 
-Analizador e intérprete determinista multivendor de informes OTDR en PDF (EXFO MAX, EXFO AXS, VeEX, VIAVI SmartOTDR, formatos genéricos por coordenadas 2D, CSV y `.sor`) conforme al **Apartado 7 de la Norma de Medidas de FO Monomodo – General (Ed. 6, 2023)**.
+Analizador determinista multivendor de informes OTDR en PDF (EXFO MAX, EXFO AXS, VeEX, VIAVI SmartOTDR, formatos genéricos por coordenadas 2D, CSV y `.sor`) conforme al **Apartado 7 de la Norma de Medidas de FO Monomodo – General (Ed. 6, 2023)**.
 
-100 % offline y sin inteligencia artificial (Reglas R1 y R2).
+Funciona 100 % offline.
 
 ## Estructura del proyecto
 

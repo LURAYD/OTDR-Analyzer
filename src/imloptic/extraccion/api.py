@@ -17,10 +17,6 @@ from imloptic.normalizacion import limpiar_texto
 
 
 def cargar_pdf(ruta: str, tol_cierre_dB: float = 0.02) -> tuple[list[Medicion], str, str | None]:
-    """
-    Carga cualquier PDF OTDR de forma segura (Regla R8: nunca se cae).
-    Retorna: (lista_mediciones, formato_detectado, mensaje_error_o_None)
-    """
     if not os.path.exists(ruta):
         return [], "desconocido", f"El archivo no existe: {ruta}"
 
@@ -62,7 +58,6 @@ def cargar_pdf(ruta: str, tol_cierre_dB: float = 0.02) -> tuple[list[Medicion], 
 
 
 def cargar_archivo(ruta: str, tol_cierre_dB: float = 0.02) -> tuple[list[Medicion], str, str | None]:
-    """Carga PDF, CSV o SOR de forma unificada."""
     ext = os.path.splitext(ruta)[1].lower()
     if ext == ".csv":
         try:

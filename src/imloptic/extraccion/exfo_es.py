@@ -30,14 +30,12 @@ def _valor_token(tok: str) -> tuple[float | None, bool]:
 
 
 def extraer_exfo_es(ruta: str, reader: PdfReader | None = None) -> list[Medicion]:
-    """Extractor para informes EXFO MAX-730C en español (Lecturas 1, 5, 6, 7, 8)."""
     if reader is None:
         reader = PdfReader(ruta)
 
     paginas = [limpiar_texto(p.extract_text() or "") for p in reader.pages]
     texto_completo = "\n".join(paginas)
 
-    # Metadatos generales
     m_equipo = re.search(r"Modelo\s+([^\n]+)", texto_completo)
     equipo = m_equipo.group(1).strip() if m_equipo else "EXFO MAX-730C (ES)"
     m_serie = re.search(r"N[uú]mero de serie\s+([^\n]+)", texto_completo)
@@ -54,14 +52,12 @@ def extraer_exfo_es(ruta: str, reader: PdfReader | None = None) -> list[Medicion
     m_cable = re.search(r"ID de cable:\s*(.*?)(?:\s+ID de fibra:|$)", texto_completo)
     cable = m_cable.group(1).strip() if m_cable else ""
 
-    # Semáforo del equipo
     semaforo = None
     if re.search(r"\bIncorrecto\b", texto_completo):
         semaforo = "Incorrecto"
     elif re.search(r"\bCorrecto\b", texto_completo):
         semaforo = "Correcto"
 
-    # Parámetros ópticos
     m_lam = re.search(r"Longitud de onda \(nm\)\s+(\d+)", texto_completo)
     if not m_lam:
         m_lam = re.search(r"Informe OTDR\s*\((\d+)\s*nm", texto_completo)
@@ -95,7 +91,6 @@ def extraer_exfo_es(ruta: str, reader: PdfReader | None = None) -> list[Medicion
     m_orl = re.search(rf"ORL de tramo:\s+({NUM_RE})\s*dB", texto_completo)
     orl_dB = parsear_numero(m_orl.group(1)) if m_orl else None
 
-    # Umbrales propios del equipo (página 3)
     umbrales_equipo: dict[str, float] = {}
     for pat, key in [
         (rf"P[eé]rdida por empalme \(dB\)\s+({NUM_RE})", "empalme_dB"),
@@ -109,7 +104,6 @@ def extraer_exfo_es(ruta: str, reader: PdfReader | None = None) -> list[Medicion
             if v is not None:
                 umbrales_equipo[key] = v
 
-    # Extraer filas de la tabla de eventos (desde página 2 en adelante)
     eventos_raw: list[dict] = []
     secciones_raw: list[dict] = []
 
@@ -143,10 +137,6 @@ def extraer_exfo_es(ruta: str, reader: PdfReader | None = None) -> list[Medicion
                 n_ev = int(m_ev.group(2))
                 pos_km = parsear_numero(m_ev.group(3)) or 0.0
                 resto = m_ev.group(4).strip().split()
-                # En EXFO ES, resto tiene:
-                # 3 tokens: perdida, reflectancia, acumulado
-                # 2 tokens: perdida, acumulado
-                # 1 token: acumulado
                 perdida_dB, p_est = None, False
                 refl_dB, r_est = None, False
                 if len(resto) >= 3:

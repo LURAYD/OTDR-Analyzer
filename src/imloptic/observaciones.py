@@ -13,8 +13,6 @@ class _SafeDict(dict):
 
 
 class CatalogoObservaciones:
-    """Carga plantillas de observaciones desde JSON externo (Regla R1 y 3.4)."""
-
     def __init__(self, ruta_json: str | None = None) -> None:
         if ruta_json is None:
             base = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

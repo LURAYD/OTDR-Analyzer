@@ -4,10 +4,6 @@ from imloptic.normalizacion import limpiar_texto
 
 
 def detectar_formato(texto: str) -> str:
-    """
-    Identifica el formato del informe PDF a partir de las huellas textuales (Anexo A.5.2).
-    Retorna: 'viavi', 'veex', 'exfo_en', 'exfo_es', o 'desconocido'.
-    """
     t = limpiar_texto(texto)
     if "SmartOTDR" in t or "OTDR EXPERT" in t:
         return "viavi"

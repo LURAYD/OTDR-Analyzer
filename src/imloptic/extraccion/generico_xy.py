@@ -34,10 +34,6 @@ def _identificar_col(texto: str) -> str | None:
 
 
 def extraer_generico_xy(ruta: str, reader: PdfReader | None = None) -> list[Medicion]:
-    """
-    Extractor heurístico universal por coordenadas 2D para formatos PDF desconocidos.
-    Si no logra reconstruir al menos 2 eventos válidos, retorna [].
-    """
     try:
         if reader is None:
             reader = PdfReader(ruta)

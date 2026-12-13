@@ -17,10 +17,6 @@ def cargar_csv_manual(
     perdida_tramo_dB: float | None = None,
     equipo: str = "Captura Manual / CSV",
 ) -> Medicion:
-    """
-    Lee el formato CSV de respaldo (Anexo A.9.4):
-    n,tipo,pos_km,perdida_dB,reflectancia_dB,seccion_long_km,seccion_perdida_dB
-    """
     filas: list[dict] = []
     with open(ruta_csv, "r", encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
@@ -115,7 +111,6 @@ def construir_desde_filas_manuales(
 
 
 def exportar_csv_manual(medicion: Medicion, ruta_csv: str) -> None:
-    """Exporta una Medicion al formato CSV A.9.4 para edición o respaldo."""
     with open(ruta_csv, "w", encoding="utf-8", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(

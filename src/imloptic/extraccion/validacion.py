@@ -4,13 +4,6 @@ from imloptic.modelo import Medicion, ValidacionCierre
 
 
 def validar_extraccion(medicion: Medicion, tol_cierre_dB: float = 0.02, tol_long_km: float = 0.005) -> ValidacionCierre:
-    """
-    Valida la extracción de una medición (Paso 4 del procesamiento, apartado 3.2):
-    - Posiciones estrictamente no decrecientes
-    - Longitud de cada sección consistente con diferencia de posiciones
-    - Cierre de pérdidas: suma(secciones) + suma(eventos intermedios) == perdida_tramo_dB ± tol
-      (En VIAVI con columna 'Pend. dB/km', valida con la suma de pérdida por niveles si está disponible)
-    """
     pos_crecientes = True
     for i in range(1, len(medicion.eventos)):
         if medicion.eventos[i].pos_km < medicion.eventos[i - 1].pos_km - 1e-6:
@@ -24,12 +17,10 @@ def validar_extraccion(medicion: Medicion, tol_cierre_dB: float = 0.02, tol_long
             longs_ok = False
             break
 
-    # Eventos intermedios: ni el primero (inicio) ni el último (fin / fin_alcance)
     intermedios = medicion.eventos[1:-1] if len(medicion.eventos) >= 2 else []
     suma_eventos = sum(e.perdida_dB for e in intermedios if e.perdida_dB is not None)
 
     if medicion.formato == "viavi" and medicion.viavi_modo_columna == "pendiente":
-        # En VIAVI con Pend. dB/km, el cierre exacto del equipo se verifica con pérdida por niveles (Pérd. T)
         if all(s.perdida_por_niveles_dB is not None for s in medicion.secciones) and medicion.secciones:
             suma_secciones = sum(s.perdida_por_niveles_dB or 0.0 for s in medicion.secciones)
             detalle_extra = " (cierre verificado con columna Pérd. T)"

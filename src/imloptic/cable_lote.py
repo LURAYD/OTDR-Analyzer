@@ -13,10 +13,6 @@ def analizar_lote_cable(
     tipo_conector: str = "SC/APC",
     tolerancia_mufa_km: float = 0.25,
 ) -> ResultadoLoteCable:
-    """
-    Audita un lote completo de PDFs de un cable y detecta fallas correlacionadas
-    en la misma distancia (posible daño en caja de empalme / cable completo).
-    """
     if cfg is None:
         cfg = cargar_configuracion()
     if catalogo is None:
@@ -28,7 +24,6 @@ def analizar_lote_cable(
         for m in meds:
             resultados.append(evaluar_medicion(m, cfg=cfg, catalogo=catalogo, tipo_conector=tipo_conector))
 
-    # Correlación espacial entre archivos/fibras distintas (eventos intermedios NO CUMPLE >= 0.30 dB)
     candidatos: list[tuple[float, str, float]] = []
     for res in resultados:
         etiqueta = res.medicion.archivo_origen

@@ -14,22 +14,16 @@ def _leer_cstr(data: bytes, offset: int) -> tuple[str, int]:
 
 
 def cargar_sor(ruta: str) -> list[Medicion]:
-    """
-    Lector binario puro en Python para archivos Telcordia SR-4731 (.sor).
-    Extrae cabecera Map, bloques GenParams, FxdParams, KeyEvents y DataPts.
-    """
     with open(ruta, "rb") as f:
         data = f.read()
 
     if len(data) < 20:
         raise ValueError("Archivo .sor demasiado corto o vacío.")
 
-    # Buscar bloques conocidos en el mapa Telcordia SR-4731
     idx_map = data.find(b"Map\x00")
     pos = 0
     if idx_map != -1 and idx_map < 16:
         pos = idx_map + 4
-        # version (uint16), map_size (uint32), num_blocks (uint16)
         _ver, _map_size, num_blocks = struct.unpack_from("<HIH", data, pos)
         pos += 8
         bloques: list[tuple[str, int]] = []
@@ -41,14 +35,12 @@ def cargar_sor(ruta: str) -> list[Medicion]:
     else:
         raise ValueError("Encabezado Map Telcordia SR-4731 no encontrado.")
 
-    # Ubicar offsets de cada bloque
     cur = _map_size
     offsets: dict[str, tuple[int, int]] = {}
     for nombre, bsize in bloques:
         offsets[nombre] = (cur, bsize)
         cur += bsize
 
-    # Defaults
     lambda_nm = 1550
     ior = 1.467
     pulso_ns = 0.0
@@ -63,7 +55,6 @@ def cargar_sor(ruta: str) -> list[Medicion]:
         p = o
         if data[p : p + 10] == b"GenParams\x00":
             p += 10
-        # Saltar idioma (2 bytes)
         p += 2
         cable, p = _leer_cstr(data, p)
         fibra, p = _leer_cstr(data, p)
@@ -95,7 +86,6 @@ def cargar_sor(ruta: str) -> list[Medicion]:
             if num_pulses >= 1 and p + 2 <= o + sz:
                 pulso_ns = float(struct.unpack_from("<H", data, p)[0])
                 p += 2 * num_pulses
-            # Saltar data spacing (4*n) y num data pts (4*n)
             p += 8 * num_pulses
             if p + 4 <= o + sz:
                 ior = struct.unpack_from("<I", data, p)[0] / 100000.0
@@ -123,7 +113,6 @@ def cargar_sor(ruta: str) -> list[Medicion]:
                 p += 14
                 ev_code = data[p : p + 6].decode("latin-1", errors="replace")
                 p += 6
-                # Saltar loss_meas_tech, marker_locs (5*4 bytes en v2) o comment
                 if data[o : o + 10] == b"KeyEvents\x00":
                     p += 20
                 comment, p = _leer_cstr(data, p)

@@ -17,7 +17,6 @@ from imloptic.normalizacion import (
 
 
 def _extraer_tokens_xy(pagina) -> list[dict]:
-    """Extrae tokens con coordenadas aproximadas usando pypdf visitor_text."""
     tokens: list[dict] = []
 
     def visitor(text, cm, tm, font_dict, font_size):
@@ -27,7 +26,6 @@ def _extraer_tokens_xy(pagina) -> list[dict]:
         x0 = float(tm[4])
         y = float(tm[5])
         fs = float(font_size) if font_size else 8.0
-        # Estimación de ancho para centrar mejor la proyección en x
         ancho = max(len(t) * fs * 0.45, 4.0)
         tokens.append({"x0": x0, "xc": x0 + ancho / 2.0, "y": y, "text": t})
 
@@ -55,7 +53,6 @@ def _agrupar_por_y(tokens: list[dict], tol_y: float = 3.5) -> list[list[dict]]:
 
 
 def _fusionar_tildes(fila: list[dict]) -> list[dict]:
-    """Si '~' aparece como token separado, lo une al número siguiente."""
     out: list[dict] = []
     pendiente_tilde = False
     for tok in fila:
@@ -75,9 +72,6 @@ def _parsear_pagina_viavi(pagina, texto_p1: str, ruta: str) -> Medicion | None:
     if "Evento" not in texto_pag or "Config." not in texto_pag:
         return None
 
-    # Identificación general (combinando pág 1 y pág actual)
-    ref_txt = texto_pag + "\n" + texto_p1
-
     m_sn = re.search(r"SmartOTDR\s*\(S/N\s*([^)]+)\)", texto_pag)
     serie = m_sn.group(1).strip() if m_sn else ""
     m_mod = re.search(r"(E\d+[A-Z0-9]*)\s*\(S/N", texto_pag)
@@ -86,44 +80,14 @@ def _parsear_pagina_viavi(pagina, texto_p1: str, ruta: str) -> Medicion | None:
     m_fecha = re.search(r"Fecha\s*:\s*(\d{2}/\d{2}/\d{4}\s+\d{2}:\d{2})", texto_pag)
     fecha = m_fecha.group(1).strip() if m_fecha else ""
 
-    # Metadatos por coordenadas o regex en texto de página
     m_cable = re.search(r"ID Cable\s*:\s*([^\n]+)", texto_pag)
     cable = m_cable.group(1).strip() if m_cable else ""
-    # En pypdf, ID Cable/Fibra a veces salen en líneas separadas; usamos coordenadas de la cabecera
     tokens = _extraer_tokens_xy(pagina)
     filas = _agrupar_por_y(tokens)
 
     origen, extremo, fibra, operario = "", "", "", ""
     for f in filas:
-        txt_f = " ".join(t["text"] for t in f)
-        if "ID Fibra" in txt_f and "ID Cable" not in txt_f:
-            pass
-    # Extracción robusta de cabecera superior usando pares clave-valor cercanos en y
-    for idx_f, f in enumerate(filas):
-        for idx_t, t in enumerate(f):
-            if t["text"].startswith("ID Cable") and idx_t + 1 < len(f):
-                pass
-
-    # Regex limpia sobre texto_pag para campos VIAVI estándar
-    def _campo_linea(label: str) -> str:
-        for i_f, f in enumerate(filas):
-            for t in f:
-                if label in t["text"]:
-                    # Buscar valor en la misma fila a la derecha antes del siguiente label
-                    vals = [
-                        x["text"]
-                        for x in f
-                        if x["x0"] > t["x0"] + 20 and ":" not in x["text"]
-                        and not any(k in x["text"] for k in ("ID ", "Origen", "Fin", "Técnico", "ID Puesto"))
-                    ]
-                    if vals and not cable:
-                        pass
-        return ""
-
-    # Extracción directa de fila por y en cabecera VIAVI
-    for f in filas:
         if any("ID Cable" in t["text"] for t in f):
-            # Buscar valor de cable (x entre 300 y 550) y fibra (x > 600)
             c_parts = [t["text"] for t in f if 290 <= t["x0"] <= 550 and "ID" not in t["text"]]
             f_parts = [t["text"] for t in f if t["x0"] >= 620 and "ID" not in t["text"]]
             if c_parts:
@@ -142,7 +106,6 @@ def _parsear_pagina_viavi(pagina, texto_p1: str, ruta: str) -> Medicion | None:
             if op_parts:
                 operario = " ".join(op_parts)
 
-    # Config: "OTDR EXPERT 1310nm 100ns 20km 2.5m 30.0s 1.46750(G652 G657) -79.0 dB"
     m_lam = re.search(r"(\d{3,4})\s*nm", texto_pag)
     lambda_nm = int(m_lam.group(1)) if m_lam else 1310
 
@@ -163,11 +126,9 @@ def _parsear_pagina_viavi(pagina, texto_p1: str, ruta: str) -> Medicion | None:
     m_rbs = re.search(rf"(-{NUM_RE})\s*dB", texto_pag)
     rbs_dB = parsear_numero(m_rbs.group(1)) if m_rbs else None
 
-    # Umbrales (None / USER)
     m_umb = re.search(r"Umbrales\s+([A-Za-z0-9_]+)", texto_pag)
     semaforo = m_umb.group(1).strip() if m_umb else None
 
-    # Resumen de página: Láser, Pérdida Total, ORL, Final de Fibra, Dirección
     sentido = "OE"
     longitud_km = 0.0
     perdida_tramo_dB = 0.0
@@ -217,7 +178,6 @@ def _parsear_pagina_viavi(pagina, texto_p1: str, ruta: str) -> Medicion | None:
                                 longitud_km = v
             break
 
-    # Localizar encabezado de la tabla de eventos
     idx_enc = None
     for idx_f, f in enumerate(filas):
         txts = [t["text"] for t in f]
@@ -230,22 +190,16 @@ def _parsear_pagina_viavi(pagina, texto_p1: str, ruta: str) -> Medicion | None:
     enc_fila = filas[idx_enc]
     unid_fila = filas[idx_enc + 1] if idx_enc + 1 < len(filas) else []
 
-    # Determinar modo: "pendiente" (Pend. dB/km) o "atenuacion" (Sección Atenuac. dB)
     txt_enc = " ".join(t["text"] for t in enc_fila)
     txt_unid = " ".join(t["text"] for t in unid_fila)
     modo_columna = "pendiente" if ("dB/km" in txt_unid or "Pend." in txt_enc) else "atenuacion"
 
-    # Construir centros x de las 7 columnas usando la fila de encabezado
-    # Si "Sección Atenuac." vino en dos tokens ("Sección" y "Atenuac."), los unimos por proximidad
     cols_x: list[float] = []
-    # Columnas esperadas: 0=Evento, 1=Distancia, 2=Pérdida, 3=Reflect., 4=Pend|Sección Atenuac, 5=Sección, 6=Pérd. T
-    # Usamos las unidades (6 columnas) + "Evento" (columna 0) exactamente como sugiere el Anexo A.9.3
     tok_evento = [t for t in enc_fila if t["text"] == "Evento"]
     tok_unidades = [t for t in unid_fila if t["text"] in ("Km", "dB", "dB/km")]
     if tok_evento and len(tok_unidades) == 6:
         cols_x = [tok_evento[0]["xc"]] + [u["xc"] for u in sorted(tok_unidades, key=lambda u: u["x0"])]
     else:
-        # Fallback por palabras del encabezado
         mapa_x = {}
         for t in enc_fila:
             if t["text"] == "Evento":
@@ -333,12 +287,10 @@ def _parsear_pagina_viavi(pagina, texto_p1: str, ruta: str) -> Medicion | None:
             )
         )
 
-        # Sección en VIAVI va en la fila del evento que la cierra (idx >= 1)
         if idx >= 1 and sec_long is not None and (val_col4 is not None or perd_t is not None):
             pos_ini = eventos[idx - 1].pos_km
             pos_fin = pos_km
 
-            # Calcular pendiente por diferencia de niveles usando Pérd. T (OBS-S05)
             pend_niveles = None
             perd_niveles = None
             if perd_t is not None:
@@ -408,7 +360,6 @@ def _parsear_pagina_viavi(pagina, texto_p1: str, ruta: str) -> Medicion | None:
 
 
 def extraer_viavi(ruta: str, reader: PdfReader | None = None) -> list[Medicion]:
-    """Extractor por coordenadas 2D para VIAVI SmartOTDR (devuelve 1 Medicion por longitud de onda)."""
     if reader is None:
         reader = PdfReader(ruta)
 

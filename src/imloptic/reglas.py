@@ -26,7 +26,6 @@ def cargar_configuracion(ruta_json: str | None = None) -> dict:
 
 
 def _resolver_ventana(lambda_nm: int, cfg: dict) -> tuple[Optional[str], Optional[float], Optional[float]]:
-    """Retorna (clave_ventana, pendiente_max, pendiente_tolerada) si está dentro de ±35 nm."""
     for clave, params in cfg.get("ventanas", {}).items():
         nominal = int(clave)
         tol = params.get("tolerancia_nm", 35)
@@ -36,7 +35,6 @@ def _resolver_ventana(lambda_nm: int, cfg: dict) -> tuple[Optional[str], Optiona
 
 
 def _pulso_max_permitido_ns(longitud_km: float, lambda_nm: int, cfg: dict) -> float:
-    # Tabla 8.1.5: >=40 km -> 1000 ns (3000 ns en 2a ventana >60 km), 10-40 -> 300 ns, <10 -> 100 ns
     if longitud_km > 60.0 and abs(lambda_nm - 1310) <= 35:
         return 3000.0
     for regla in sorted(cfg.get("pulso_max_ns", []), key=lambda r: r["desde_km"], reverse=True):
@@ -58,7 +56,6 @@ def _parsear_fecha(fecha_str: str) -> Optional[datetime]:
 
 
 def _generar_nombre_reporte(med: Medicion) -> str:
-    """Anexo I: ORIGEN_EXTREMO_FIBRA_VENTANA_SENTIDO (ventana 3=1310, 5=1550)."""
     orig = re.sub(r"[^A-Za-z0-9]", "", med.origen or "ORIG")[:8] or "ORIG"
     ext = re.sub(r"[^A-Za-z0-9]", "", med.extremo or "EXT")[:8] or "EXT"
     fib = re.sub(r"[^A-Za-z0-9]", "", med.fibra or "F1")[:8] or "F1"
@@ -87,10 +84,6 @@ def evaluar_medicion(
     unidir_autorizada: Optional[bool] = None,
     factor_helicoidal_pct: Optional[float] = None,
 ) -> ResultadoEvaluacion:
-    """
-    Evalúa una Medicion salto por salto y a nivel enlace contra el Apartado 7
-    y criterios complementarios (Apartados 8, 10, 11, 12).
-    """
     if cfg is None:
         cfg = cargar_configuracion()
     if catalogo is None:
@@ -107,7 +100,6 @@ def evaluar_medicion(
     dz_km = delta_z_km(med.pulso_ns, med.ior)
     l_min_sec = max(float(cfg.get("longitud_min_seccion_km", 0.2)), 2.0 * dz_km)
 
-    # 1. Resolver longitud de onda
     clave_vent, lim_pend, tol_pend = _resolver_ventana(med.lambda_nm, cfg)
     es_referencial = clave_vent is None
     if es_referencial:
@@ -124,12 +116,10 @@ def evaluar_medicion(
             )
         )
 
-    # 2. Evaluar secciones (Reglas R-71-S, R-71-P, R-71-PX, R-71-10, OBS-S05)
     secciones_eval = []
     secciones_cortas = 0
     for sec in med.secciones:
         sec.observaciones = []
-        # Detección de contaminación LSA vs niveles (OBS-S05)
         if sec.pendiente_por_niveles_dB_km is not None:
             if abs(sec.pendiente_dB_km - sec.pendiente_por_niveles_dB_km) > 0.05:
                 o_s05 = catalogo.crear(
@@ -262,7 +252,6 @@ def evaluar_medicion(
             )
         )
 
-    # 3. Evaluar Eventos (7.1 puntual, 7.2 empalmes, 7.3 conectores)
     emp_cfg = cfg["empalme"]
     con_cfg = cfg["conector"]
     umbral_refl = float(con_cfg["reflectancia_max"].get(tipo_conector, -55.0))
@@ -285,7 +274,6 @@ def evaluar_medicion(
         ev.observaciones = []
         pos_fis = distancia_fisica_km(ev.pos_km, factor_helicoidal_pct)
 
-        # Marcar valores estimados (~)
         if ev.perdida_estimada and ev.perdida_dB is not None:
             o_est = catalogo.crear("OBS-L15", pos_km=ev.pos_km, val=f"{ev.perdida_dB:.3f} dB", n=ev.n)
             ev.observaciones.append(o_est)
@@ -355,7 +343,6 @@ def evaluar_medicion(
                 extremo_cumple = True
             continue
 
-        # Eventos próximos < Δz (8.1.2)
         if idx > 0 and dz_km > 0:
             ev_prev = med.eventos[idx - 1]
             if ev_prev.tipo not in ("inicio", "fin", "fin_alcance") and (ev.pos_km - ev_prev.pos_km) < dz_km:
@@ -400,7 +387,6 @@ def evaluar_medicion(
                 ev.estado = "CUMPLE"
             continue
 
-        # Empalme o Ganancia
         ev.clausula = "7.2"
         p = ev.perdida_dB
         if p is not None:
@@ -451,7 +437,6 @@ def evaluar_medicion(
         else:
             ev.estado = "CUMPLE"
 
-    # 4. Criterios globales de empalmes, conectores y PMD
     media_empalmes = (sum(empalmes_vals) / len(empalmes_vals)) if empalmes_vals else None
     max_empalme = max(empalmes_vals) if empalmes_vals else None
 
@@ -507,7 +492,6 @@ def evaluar_medicion(
         pmd_cumple = False
         obs_globales.append(catalogo.crear("OBS-L13", val=f"{pmd_ps_raiz_km:.3f}"))
 
-    # 5. Criterios complementarios (No alteran veredicto Apartado 7)
     pulso_max = _pulso_max_permitido_ns(med.longitud_km, med.lambda_nm, cfg)
     if med.pulso_ns > pulso_max:
         o_l05 = catalogo.crear(
@@ -528,7 +512,6 @@ def evaluar_medicion(
             )
         )
 
-    # ATE 8.2.4
     ate_calc = None
     ac_map = cfg.get("ate_8_2_4", {}).get("Ac", {})
     ac = ac_map.get(clave_vent) if clave_vent else None
@@ -558,7 +541,6 @@ def evaluar_medicion(
             )
         )
 
-    # Cierre de pérdidas
     if med.validacion_cierre and not med.validacion_cierre.valido:
         obs_globales.append(
             catalogo.crear(
@@ -568,7 +550,6 @@ def evaluar_medicion(
             )
         )
 
-    # Calibración vencida (Apartado 10)
     dt_med = _parsear_fecha(med.fecha)
     dt_cal = _parsear_fecha(med.calibracion or "")
     if dt_med and dt_cal:
@@ -578,13 +559,11 @@ def evaluar_medicion(
             obs_globales.append(o_l09)
             hallazgos.append(HallazgoIntegridad("CAL-VENCIDA", "Calibración > 1 año", o_l09.texto, "10"))
 
-    # Fecha inválida / ambigua (Apartado 12.1)
     if (dt_med and dt_med.year < 2010) or med.fecha_ambigua:
         o_l10 = catalogo.crear("OBS-L10", fecha=med.fecha)
         obs_globales.append(o_l10)
         hallazgos.append(HallazgoIntegridad("RELOJ-INVALIDO", "Fecha inválida o ambigua", o_l10.texto, "12.1"))
 
-    # Semáforo del equipo (OBS-L14)
     if med.semaforo_equipo:
         o_l14 = catalogo.crear("OBS-L14", estado=med.semaforo_equipo)
         obs_globales.append(o_l14)
@@ -593,12 +572,10 @@ def evaluar_medicion(
                 HallazgoIntegridad("UMBRAL-EQUIPO", "Umbrales del equipo apagados o no normados", o_l14.texto, "—")
             )
 
-    # Medición unidireccional (OBS-L11)
     es_preliminar = (not es_bidireccional) and (not unidir_autorizada)
     if not es_bidireccional:
         obs_globales.append(catalogo.crear("OBS-L11", sentido=med.sentido))
 
-    # 6. Construcción del Veredicto (Apartado 2.3)
     estados_sec = [s.estado for s in med.secciones if s.estado in ("CUMPLE", "NO CUMPLE", "CUMPLE (tolerancia)")]
     pend_falla = "NO CUMPLE" in estados_sec
 

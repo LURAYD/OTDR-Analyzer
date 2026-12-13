@@ -6,29 +6,23 @@ from typing import Optional
 C_KM_POR_S = 299792.458
 
 REEMPLAZOS_UNICODE = {
-    "\u00ad": "-",   # guion suave (VeEX)
-    "\u2212": "-",   # signo menos matemático
-    "\u2013": "-",   # en-dash si aparece en número
-    "\u00a0": " ",   # espacio duro
-    "\u03bc": "\u00b5",  # mu griega -> signo micro
+    "\u00ad": "-",
+    "\u2212": "-",
+    "\u2013": "-",
+    "\u00a0": " ",
+    "\u03bc": "\u00b5",
 }
 
 NUM_RE = r"-?\d+(?:[.,]\d+)?"
 
 
 def limpiar_texto(texto: str) -> str:
-    """Normaliza caracteres especiales Unicode frecuentes en PDFs OTDR."""
     for origen, destino in REEMPLAZOS_UNICODE.items():
         texto = texto.replace(origen, destino)
     return texto
 
 
 def parsear_numero_con_estimado(valor: Optional[str]) -> tuple[Optional[float], bool]:
-    """
-    Convierte un string numérico (con punto o coma) a float.
-    Detecta si viene marcado con '~' como valor estimado.
-    Retorna (numero_o_None, es_estimado).
-    """
     if valor is None:
         return None, False
     s = limpiar_texto(str(valor)).strip()
@@ -44,11 +38,9 @@ def parsear_numero_con_estimado(valor: Optional[str]) -> tuple[Optional[float], 
     if s in ("", "-", "---"):
         return None, estimado
 
-    # Si trae coma decimal y no punto, o coma como decimal europeo
     if "," in s and "." not in s:
         s = s.replace(",", ".")
     elif "," in s and "." in s:
-        # Formato 1,234.56 -> quitar coma de miles
         s = s.replace(",", "")
 
     try:
@@ -63,7 +55,6 @@ def parsear_numero(valor: Optional[str]) -> Optional[float]:
 
 
 def pulso_a_ns(valor: float, unidad: str) -> float:
-    """Convierte pulso en us/µs o ns a nanosegundos."""
     u = limpiar_texto(unidad).strip().lower()
     if "us" in u or "\u00b5s" in u:
         return valor * 1000.0
@@ -73,7 +64,6 @@ def pulso_a_ns(valor: float, unidad: str) -> float:
 
 
 def tiempo_a_segundos(texto: str) -> Optional[float]:
-    """Convierte '30.0s', '1 min 0 s', '00:31', '180' a segundos."""
     s = limpiar_texto(texto).strip().lower()
     if not s:
         return None
@@ -96,7 +86,6 @@ def tiempo_a_segundos(texto: str) -> Optional[float]:
 
 
 def delta_z_km(pulso_ns: float, ior: float) -> float:
-    """Resolución espacial del pulso Δz = c * τ / (2 * n) en km."""
     if pulso_ns <= 0 or ior <= 0:
         return 0.0
     tau_s = pulso_ns * 1e-9
@@ -104,7 +93,6 @@ def delta_z_km(pulso_ns: float, ior: float) -> float:
 
 
 def distancia_fisica_km(distancia_optica_km: float, factor_helicoidal_pct: float = 0.0) -> float:
-    """Convierte distancia óptica a distancia física aproximada corrigiendo por factor helicoidal."""
     if factor_helicoidal_pct <= 0:
         return distancia_optica_km
     return distancia_optica_km / (1.0 + factor_helicoidal_pct / 100.0)
@@ -118,11 +106,6 @@ def clasificar_evento_por_valores(
     reflectancia_dB: Optional[float],
     es_ultimo: bool = False,
 ) -> str:
-    """
-    Normaliza el tipo de evento al vocabulario común:
-    inicio, empalme, ganancia, conector, fin, fin_alcance.
-    Clasifica siempre respetando el signo de pérdida y la reflectancia (Anexo A.5.1).
-    """
     t = limpiar_texto(tipo_raw).strip().lower()
 
     if "fibra continua" in t or "end of range" in t or "fin_alcance" in t:
@@ -142,7 +125,6 @@ def clasificar_evento_por_valores(
         if "final" in t or "fin" in t or "reflective fault" in t or "reflexivo" in t or t == "":
             return "fin"
 
-    # Por valores (cuando no tiene etiqueta como VIAVI, o cuando etiqueta dice No reflexivo con pérdida < 0)
     if reflectancia_dB is not None:
         return "conector"
     if "reflexivo" in t and "no reflexivo" not in t:
@@ -155,7 +137,6 @@ def clasificar_evento_por_valores(
     if perdida_dB is not None and perdida_dB < 0.0:
         return "ganancia"
     if "positivo" in t or "positive" in t or "ganancia" in t or "gainer" in t:
-        # Solo si es negativa es ganancia; si >= 0 se trata como empalme
         if perdida_dB is None or perdida_dB < 0.0:
             return "ganancia"
 
