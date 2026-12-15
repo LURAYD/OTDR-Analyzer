@@ -13,7 +13,7 @@ from imloptic.modelo import (
     ResultadoEvaluacion,
     ResultadoVentanas,
 )
-from imloptic.unifilar import generar_unifilar_png
+from imloptic.unifilar import generar_unifilar_png, generar_unifilar_svg_texto
 
 
 def _hash_auditoria(resultado: ResultadoEvaluacion) -> str:
@@ -66,16 +66,8 @@ def exportar_reporte_html(
     m = resultado.medicion
     os.makedirs(os.path.dirname(os.path.abspath(ruta_html)), exist_ok=True)
 
-    # Generar mapa unifilar embebido en base64
-    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf:
-        tmp_png = tf.name
-    try:
-        generar_unifilar_png(resultado, tmp_png, tema_oscuro=False)
-        with open(tmp_png, "rb") as f_img:
-            b64_img = base64.b64encode(f_img.read()).decode("ascii")
-    finally:
-        if os.path.exists(tmp_png):
-            os.remove(tmp_png)
+    # Generar mapa unifilar vectorial (SVG puro) embebido directamente
+    svg_unifilar = generar_unifilar_svg_texto(resultado, tema_oscuro=False)
 
     badge_cls = "ok" if resultado.veredicto_base == "EN BUENAS CONDICIONES" else "fail"
     h_id = _hash_auditoria(resultado)
@@ -194,7 +186,8 @@ def exportar_reporte_html(
   td.bad {{ background: #ffebe9; color: #cf222e; }}
   td.warn {{ background: #fff8c5; color: #9a6700; }}
   .meta {{ color: #57606a; font-size: 11px; }}
-  .unifilar {{ width: 100%; border: 1px solid #d0d7de; margin-top: 8px; border-radius: 4px; }}
+  .unifilar-wrap {{ width: 100%; overflow-x: auto; border: 1px solid #d0d7de; margin-top: 8px; border-radius: 6px; background: #fff; }}
+  .unifilar-wrap svg {{ display: block; width: 100%; height: auto; }}
   ol {{ padding-left: 18px; line-height: 1.45; }}
 </style>
 </head>
@@ -216,8 +209,8 @@ def exportar_reporte_html(
     <tr><th>Longitud / Pérdida Total</th><td>{m.longitud_km:.4f} km / {m.perdida_tramo_dB:.3f} dB</td><th>Cierre de Pérdidas</th><td>{html.escape(cierre_txt)}</td></tr>
   </table>
 
-  <h2>2. Mapa Unifilar del Enlace</h2>
-  <img class="unifilar" src="data:image/png;base64,{b64_img}" alt="Mapa Unifilar Óptico">
+  <h2>2. Mapa Unifilar Vectorial del Enlace</h2>
+  <div class="unifilar-wrap">{svg_unifilar}</div>
 
   <h2>3. Análisis Salto por Salto (Secciones y Eventos)</h2>
   <table>

@@ -9,3 +9,4 @@ if __name__ == "__main__":
     except ModuleNotFoundError as error:
         sys.exit(f"Falta {error.name}. Instale las dependencias del proyecto y PySide6.")
     sys.exit(iniciar())
+    

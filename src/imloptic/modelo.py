@@ -104,7 +104,7 @@ class HallazgoIntegridad:
     codigo: str
     titulo: str
     detalle: str
-    clausula: str
+    clausula: str  
 
 
 @dataclass

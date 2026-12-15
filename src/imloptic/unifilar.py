@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import html
 import os
+
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
+import matplotlib.pyplot as plt
 
 from imloptic.modelo import ResultadoEvaluacion
 
@@ -14,8 +16,8 @@ COLOR_ESTADO = {
     "TOLERANCIA": "#d29922",
     "NO CUMPLE": "#f85149",
     "NO CONCLUYENTE": "#db6d28",
-    "NO EVALUABLE": "#8b949e",
-    "INFORMATIVO": "#58a6ff",
+    "NO EVALUABLE": "#7b8494",
+    "INFORMATIVO": "#9aa4b2",
 }
 
 MARCADOR_TIPO = {
@@ -27,6 +29,491 @@ MARCADOR_TIPO = {
     "fin_alcance": "X",
 }
 
+ETIQUETA_TIPO = {
+    "inicio": "INICIO",
+    "empalme": "EMPALME",
+    "ganancia": "GANANCIA",
+    "conector": "CONECTOR",
+    "fin": "FIN",
+    "fin_alcance": "FIN ALC.",
+}
+
+
+def _sugerencia_corta_evento(ev) -> str:
+    if ev.estado not in ("NO CUMPLE", "NO CONCLUYENTE"):
+        return ""
+    cods = {o.codigo for o in ev.observaciones}
+    if "OBS-C03" in cods:
+        return "Rev. pulido / limpiar"
+    if "OBS-C01" in cods or "OBS-C02" in cods:
+        return "Limpiar / cambiar pigtail"
+    if "OBS-E07" in cods:
+        return "Sin fusión · revisar"
+    if "OBS-E05" in cods:
+        return "Medir B→A (8.1.5)"
+    if "OBS-E06" in cods:
+        return "Revisar par A↔B"
+    if "OBS-E04" in cods:
+        return "Intervenir daño/curva"
+    if "OBS-E03" in cods:
+        return "Rev. bandeja / fusionar"
+    if "OBS-E02" in cods:
+        return "Rehacer fusión"
+    if "OBS-E01" in cods:
+        return "Validar A↔B / reempalmar"
+    if ev.tipo == "fin_alcance":
+        return "Aumentar alcance ≥2×L"
+    return "Revisar no conformidad"
+
+
+def _icono_evento_svg(tipo: str, x: float, y: float, color: str, bg: str, fg: str, alerta: bool) -> str:
+    partes: list[str] = []
+    if alerta:
+        partes.append(
+            f'<circle cx="{x:.1f}" cy="{y:.1f}" r="16" fill="{color}" fill-opacity="0.16" '
+            f'stroke="{color}" stroke-width="1.2" stroke-dasharray="3 2"/>'
+        )
+
+    if tipo == "inicio":
+        partes.append(
+            f'<rect x="{x - 16:.1f}" y="{y - 11:.1f}" width="24" height="22" rx="4" '
+            f'fill="{color}" stroke="{fg}" stroke-width="1.4"/>'
+        )
+        partes.append(
+            f'<text x="{x - 4:.1f}" y="{y + 3:.1f}" text-anchor="middle" font-size="7.5" '
+            f'font-weight="700" fill="#ffffff">TX</text>'
+        )
+        partes.append(
+            f'<polygon points="{x + 8:.1f},{y - 5:.1f} {x + 15:.1f},{y:.1f} {x + 8:.1f},{y + 5:.1f}" '
+            f'fill="{fg}"/>'
+        )
+    elif tipo == "conector":
+        partes.append(
+            f'<circle cx="{x:.1f}" cy="{y:.1f}" r="11.5" fill="{bg}" stroke="{color}" stroke-width="2.0"/>'
+        )
+        # Símbolo óptico de conector acoplado >|<
+        partes.append(
+            f'<polygon points="{x - 8:.1f},{y - 5.5:.1f} {x - 1.5:.1f},{y:.1f} {x - 8:.1f},{y + 5.5:.1f}" fill="{color}"/>'
+        )
+        partes.append(
+            f'<polygon points="{x + 8:.1f},{y - 5.5:.1f} {x + 1.5:.1f},{y:.1f} {x + 8:.1f},{y + 5.5:.1f}" fill="{color}"/>'
+        )
+        partes.append(
+            f'<line x1="{x:.1f}" y1="{y - 7:.1f}" x2="{x:.1f}" y2="{y + 7:.1f}" stroke="{fg}" stroke-width="1.6"/>'
+        )
+    elif tipo == "ganancia":
+        partes.append(
+            f'<polygon points="{x:.1f},{y - 12:.1f} {x + 11.5:.1f},{y + 9:.1f} {x - 11.5:.1f},{y + 9:.1f}" '
+            f'fill="{color}" stroke="{fg}" stroke-width="1.3"/>'
+        )
+        partes.append(
+            f'<line x1="{x:.1f}" y1="{y - 3:.1f}" x2="{x:.1f}" y2="{y + 5:.1f}" stroke="#ffffff" stroke-width="1.8"/>'
+        )
+        partes.append(
+            f'<line x1="{x - 4:.1f}" y1="{y + 1:.1f}" x2="{x + 4:.1f}" y2="{y + 1:.1f}" stroke="#ffffff" stroke-width="1.8"/>'
+        )
+    elif tipo == "fin":
+        partes.append(
+            f'<rect x="{x - 9:.1f}" y="{y - 11:.1f}" width="18" height="22" rx="4" '
+            f'fill="{bg}" stroke="{color}" stroke-width="2.0"/>'
+        )
+        partes.append(
+            f'<line x1="{x + 2:.1f}" y1="{y - 7:.1f}" x2="{x + 2:.1f}" y2="{y + 7:.1f}" stroke="{color}" stroke-width="2.6"/>'
+        )
+        partes.append(
+            f'<circle cx="{x - 3:.1f}" cy="{y:.1f}" r="3" fill="{color}"/>'
+        )
+    elif tipo == "fin_alcance":
+        partes.append(
+            f'<circle cx="{x:.1f}" cy="{y:.1f}" r="11.5" fill="{color}" stroke="{fg}" stroke-width="1.4"/>'
+        )
+        partes.append(
+            f'<line x1="{x - 5:.1f}" y1="{y - 5:.1f}" x2="{x + 5:.1f}" y2="{y + 5:.1f}" stroke="#ffffff" stroke-width="2.2"/>'
+        )
+        partes.append(
+            f'<line x1="{x + 5:.1f}" y1="{y - 5:.1f}" x2="{x - 5:.1f}" y2="{y + 5:.1f}" stroke="#ffffff" stroke-width="2.2"/>'
+        )
+    else:
+        # Empalme por fusión: círculo con cruz de soldadura óptica
+        partes.append(
+            f'<circle cx="{x:.1f}" cy="{y:.1f}" r="9.5" fill="{bg}" stroke="{color}" stroke-width="2.4"/>'
+        )
+        partes.append(
+            f'<line x1="{x - 5:.1f}" y1="{y - 5:.1f}" x2="{x + 5:.1f}" y2="{y + 5:.1f}" stroke="{color}" stroke-width="1.8"/>'
+        )
+        partes.append(
+            f'<line x1="{x + 5:.1f}" y1="{y - 5:.1f}" x2="{x - 5:.1f}" y2="{y + 5:.1f}" stroke="{color}" stroke-width="1.8"/>'
+        )
+        partes.append(
+            f'<circle cx="{x:.1f}" cy="{y:.1f}" r="2.2" fill="{fg}"/>'
+        )
+
+    return "\n  ".join(partes)
+
+
+def _calcular_posiciones_x(
+    eventos,
+    escala_proporcional: bool,
+    margen_x: float,
+    paso_uniforme: float,
+) -> tuple[list[float], float]:
+    n = len(eventos)
+    if n == 0:
+        return [], 1080.0
+    if n == 1:
+        return [540.0], 1080.0
+
+    if not escala_proporcional:
+        xs = [margen_x + i * paso_uniforme for i in range(n)]
+        ancho = max(1080.0, xs[-1] + margen_x)
+        if ancho > xs[-1] + margen_x:
+            span = ancho - 2 * margen_x
+            xs = [margen_x + span * (i / (n - 1)) for i in range(n)]
+        return xs, ancho
+
+    p_min = min(e.pos_km for e in eventos)
+    p_max = max(e.pos_km for e in eventos)
+    rango = max(p_max - p_min, 1e-6)
+    span_base = max(920.0, (n - 1) * paso_uniforme)
+    xs = [margen_x + ((e.pos_km - p_min) / rango) * span_base for e in eventos]
+
+    # Relajación suave para garantizar separación visual mínima entre iconos muy cercanos
+    min_gap = 64.0
+    for i in range(1, n):
+        if xs[i] - xs[i - 1] < min_gap:
+            xs[i] = xs[i - 1] + min_gap
+
+    ancho = max(1080.0, xs[-1] + margen_x)
+    return xs, ancho
+
+
+def _asignar_niveles(centros: list[float], anchos: list[float], holgura: float = 12.0) -> list[int]:
+    """Asigna niveles verticales (0, 1, 2, ...) sin solapamiento horizontal."""
+    borde_derecho: list[float] = []
+    niveles: list[int] = []
+    for cx, w in zip(centros, anchos):
+        izq = cx - w / 2.0
+        der = cx + w / 2.0
+        elegido = None
+        for idx, fin_prev in enumerate(borde_derecho):
+            if izq >= fin_prev + holgura:
+                elegido = idx
+                borde_derecho[idx] = der
+                break
+        if elegido is None:
+            elegido = len(borde_derecho)
+            borde_derecho.append(der)
+        niveles.append(elegido)
+    return niveles
+
+
+def generar_unifilar_svg_texto(
+    resultado: ResultadoEvaluacion,
+    tema_oscuro: bool = False,
+    escala_proporcional: bool = False,
+    mostrar_detalle: bool = True,
+    mostrar_recomendaciones: bool = False,
+    fuente: str = "Calibri",
+) -> str:
+    """
+    Genera el código SVG vectorial puro del Mapa Unifilar Óptico (esquema del enlace)
+    a partir de un ResultadoEvaluacion. Totalmente escalable sin pixelación.
+    """
+    med = resultado.medicion
+    eventos = med.eventos
+    secciones = med.secciones
+
+    if tema_oscuro:
+        bg = "#1b1d21"
+        panel_bg = "#24272d"
+        card_bg = "#252930"
+        border = "#3a3f4b"
+        fg = "#e6edf3"
+        sub_fg = "#9aa4b2"
+        ruler_fg = "#6e7887"
+        core_glow = "#ffffff"
+    else:
+        bg = "#ffffff"
+        panel_bg = "#f4f7fb"
+        card_bg = "#ffffff"
+        border = "#d0d7de"
+        fg = "#182536"
+        sub_fg = "#526071"
+        ruler_fg = "#7b8794"
+        core_glow = "#ffffff"
+
+    margen_x = 114.0
+    paso_x = 176.0 if (mostrar_detalle or mostrar_recomendaciones) else 144.0
+    xs, ancho = _calcular_posiciones_x(eventos, escala_proporcional, margen_x, paso_x)
+
+    # Preparar tarjetas de eventos arriba de la fibra
+    card_w = 160.0 if (mostrar_detalle or mostrar_recomendaciones) else 130.0
+    cards_info = []
+    for i, ev in enumerate(eventos):
+        alerta = ev.estado in ("NO CUMPLE", "NO CONCLUYENTE")
+        sug = _sugerencia_corta_evento(ev) if (mostrar_recomendaciones and alerta) else ""
+        tiene_refl = mostrar_detalle and (ev.reflectancia_dB is not None)
+        h = 56.0
+        if mostrar_detalle:
+            h += 15.0
+        if tiene_refl:
+            h += 14.0
+        if sug:
+            h += 18.0
+        cards_info.append((ev, xs[i], card_w, h, sug, alerta))
+
+    niveles_ev = _asignar_niveles([c[1] for c in cards_info], [c[2] for c in cards_info], holgura=14.0)
+    max_nivel_ev = max(niveles_ev, default=0)
+    altura_nivel_ev = 104.0 if (mostrar_detalle or mostrar_recomendaciones) else 74.0
+
+    y_header_h = 76.0
+    y_cards_top = y_header_h + 18.0
+    zona_cards_h = (max_nivel_ev + 1) * altura_nivel_ev
+    y_linea = y_cards_top + zona_cards_h + 40.0
+
+    # Preparar tarjetas de secciones debajo de la fibra
+    sec_centros: list[float] = []
+    sec_anchos: list[float] = []
+    sec_datos = []
+    for i, sec in enumerate(secciones):
+        if i + 1 >= len(xs):
+            break
+        xm = 0.5 * (xs[i] + xs[i + 1])
+        sec_centros.append(xm)
+        sec_anchos.append(144.0)
+        sec_datos.append((i, sec, xs[i], xs[i + 1], xm))
+
+    niveles_sec = _asignar_niveles(sec_centros, sec_anchos, holgura=12.0)
+    max_nivel_sec = max(niveles_sec, default=0)
+    altura_nivel_sec = 46.0
+    y_sec_base = y_linea + 28.0
+    y_ruler = y_sec_base + (max_nivel_sec + 1) * altura_nivel_sec + 18.0
+    y_leyenda = y_ruler + 34.0
+    alto = y_leyenda + 44.0
+
+    color_ver = "#2ea043" if resultado.veredicto_base == "EN BUENAS CONDICIONES" else "#f85149"
+    modo_txt = "Escala proporcional (km)" if escala_proporcional else "Vista LinkMap uniforme"
+    orl_txt = f" · ORL {med.orl_dB:.1f} dB" if med.orl_dB is not None else ""
+    titulo_izq = html.escape(med.archivo_origen or med.equipo or "Enlace OTDR")
+    subtitulo = html.escape(
+        f"{med.lambda_nm} nm  ·  Pulso {med.pulso_ns:.0f} ns  ·  L = {med.longitud_km:.4f} km  ·  "
+        f"Pérdida = {med.perdida_tramo_dB:.3f} dB  ·  {resultado.empalmes_total} empalmes{orl_txt}  ·  {modo_txt}"
+    )
+    veredicto_txt = html.escape(resultado.veredicto)
+    badge_w = max(210.0, len(resultado.veredicto) * 9.0 + 36.0)
+
+    fuente_svg = html.escape(f"{fuente}, Arial, sans-serif")
+    partes: list[str] = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {ancho:.1f} {alto:.1f}" '
+        f'width="{ancho:.0f}" height="{alto:.0f}" font-family="{fuente_svg}">',
+        f'  <rect x="0" y="0" width="{ancho:.1f}" height="{alto:.1f}" fill="{bg}"/>',
+        # Encabezado
+        f'  <rect x="0" y="0" width="{ancho:.1f}" height="{y_header_h:.1f}" fill="{panel_bg}"/>',
+        f'  <line x1="0" y1="{y_header_h:.1f}" x2="{ancho:.1f}" y2="{y_header_h:.1f}" stroke="{border}" stroke-width="1.2"/>',
+        f'  <rect x="20" y="16" width="5" height="42" rx="2.5" fill="{color_ver}"/>',
+        f'  <text x="34" y="34" font-size="14.5" font-weight="700" fill="{fg}">'
+        f'<tspan font-weight="900">IMLOptic</tspan> · Mapa Unifilar Óptico  —  {titulo_izq}</text>',
+        f'  <text x="34" y="55" font-size="10.5" fill="{sub_fg}">{subtitulo}</text>',
+        f'  <rect x="{ancho - badge_w - 20:.1f}" y="20" width="{badge_w:.1f}" height="32" rx="6" fill="{color_ver}"/>',
+        f'  <text x="{ancho - badge_w / 2.0 - 20:.1f}" y="40" text-anchor="middle" font-size="10.5" font-weight="700" fill="#ffffff">{veredicto_txt}</text>',
+    ]
+
+    # Guías verticales sutiles de eventos hacia la regla de distancia
+    for i, ev in enumerate(eventos):
+        x = xs[i]
+        partes.append(
+            f'  <line x1="{x:.1f}" y1="{y_linea + 12:.1f}" x2="{x:.1f}" y2="{y_ruler:.1f}" '
+            f'stroke="{border}" stroke-width="0.9" stroke-dasharray="2 3" opacity="0.7"/>'
+        )
+
+    # Dibujar secciones (tramos de fibra) y sus etiquetas
+    for idx_s, (i, sec, x0, x1, xm) in enumerate(sec_datos):
+        color = COLOR_ESTADO.get(sec.estado, "#58a6ff")
+        grosor = 7.0 if sec.estado == "NO CUMPLE" else 5.5
+        partes.append(
+            f'  <line x1="{x0:.1f}" y1="{y_linea:.1f}" x2="{x1:.1f}" y2="{y_linea:.1f}" '
+            f'stroke="{color}" stroke-width="{grosor:.1f}" stroke-linecap="butt"/>'
+        )
+        # Núcleo óptico interior sutil
+        partes.append(
+            f'  <line x1="{x0:.1f}" y1="{y_linea:.1f}" x2="{x1:.1f}" y2="{y_linea:.1f}" '
+            f'stroke="{core_glow}" stroke-width="1.2" stroke-opacity="0.45"/>'
+        )
+
+        nivel = niveles_sec[idx_s]
+        py = y_sec_base + nivel * altura_nivel_sec
+        pw, ph = 136.0, 36.0
+        px = xm - pw / 2.0
+        es_mal = sec.estado == "NO CUMPLE"
+        borde_s = color if es_mal or "tolerancia" in sec.estado.lower() else border
+        partes.append(
+            f'  <line x1="{xm:.1f}" y1="{y_linea + 4:.1f}" x2="{xm:.1f}" y2="{py:.1f}" '
+            f'stroke="{borde_s}" stroke-width="0.9" stroke-dasharray="2 2"/>'
+        )
+        partes.append(
+            f'  <rect x="{px:.1f}" y="{py:.1f}" width="{pw:.1f}" height="{ph:.1f}" rx="5" '
+            f'fill="{card_bg}" stroke="{borde_s}" stroke-width="{"1.5" if es_mal else "0.9"}"/>'
+        )
+        partes.append(
+            f'  <rect x="{px:.1f}" y="{py:.1f}" width="4" height="{ph:.1f}" rx="2" fill="{color}"/>'
+        )
+        partes.append(
+            f'  <text x="{xm + 2:.1f}" y="{py + 14:.1f}" text-anchor="middle" font-size="9.5" '
+            f'font-weight="600" fill="{fg}">{sec.longitud_km:.2f} km · {sec.perdida_dB:.2f} dB</text>'
+        )
+        partes.append(
+            f'  <text x="{xm + 2:.1f}" y="{py + 27:.1f}" text-anchor="middle" font-size="9.2" '
+            f'font-weight="{"700" if es_mal else "500"}" fill="{color if es_mal else sub_fg}">'
+            f'{sec.pendiente_dB_km:.3f} dB/km</text>'
+        )
+
+    # Dibujar tarjetas de eventos y nodos vectoriales
+    for i, (ev, x, cw, ch, sug, alerta) in enumerate(cards_info):
+        color = COLOR_ESTADO.get(ev.estado, "#58a6ff")
+        nivel = niveles_ev[i]
+        # Nivel 0 más cercano a la fibra, niveles mayores más arriba
+        cy_bottom = y_linea - 34.0 - nivel * altura_nivel_ev
+        cy_top = cy_bottom - ch
+        cx_left = max(14.0, min(ancho - cw - 14.0, x - cw / 2.0))
+
+        # Línea conectora desde el nodo hasta la tarjeta
+        partes.append(
+            f'  <line x1="{x:.1f}" y1="{y_linea - 13:.1f}" x2="{x:.1f}" y2="{cy_bottom:.1f}" '
+            f'stroke="{color if alerta else border}" stroke-width="{"1.5" if alerta else "1.0"}" '
+            f'stroke-dasharray="{"none" if alerta else "3 2"}"/>'
+        )
+
+        # Tarjeta vectorial del evento
+        partes.append(
+            f'  <rect x="{cx_left:.1f}" y="{cy_top:.1f}" width="{cw:.1f}" height="{ch:.1f}" rx="6" '
+            f'fill="{card_bg}" stroke="{color if alerta else border}" stroke-width="{"1.8" if alerta else "1.0"}"/>'
+        )
+        partes.append(
+            f'  <rect x="{cx_left:.1f}" y="{cy_top:.1f}" width="{cw:.1f}" height="4" rx="2" fill="{color}"/>'
+        )
+
+        tipo_lbl = html.escape(ETIQUETA_TIPO.get(ev.tipo, ev.tipo.upper()))
+        partes.append(
+            f'  <text x="{cx_left + 8:.1f}" y="{cy_top + 18:.1f}" font-size="9.5" font-weight="700" '
+            f'fill="{color if alerta else fg}">#{ev.n} {tipo_lbl}</text>'
+        )
+        partes.append(
+            f'  <text x="{cx_left + cw - 8:.1f}" y="{cy_top + 18:.1f}" text-anchor="end" font-size="8.8" '
+            f'font-family="Consolas, monospace" fill="{sub_fg}">{ev.pos_km:.3f} km</text>'
+        )
+
+        linea_y = cy_top + 33.0
+        perd_txt = f"{ev.perdida_dB:+.3f} dB" if ev.perdida_dB is not None else "—"
+        partes.append(
+            f'  <text x="{cx_left + 8:.1f}" y="{linea_y:.1f}" font-size="9.5" font-family="Consolas, monospace" '
+            f'font-weight="{"700" if alerta else "600"}" fill="{color if alerta else fg}">P: {perd_txt}</text>'
+        )
+
+        if mostrar_detalle:
+            est_corto = html.escape(ev.estado.replace("CUMPLE (tolerancia)", "TOLERANCIA") or "INFO")
+            linea_y += 14.0
+            partes.append(
+                f'  <text x="{cx_left + 8:.1f}" y="{linea_y:.1f}" font-size="8.3" font-weight="600" '
+                f'fill="{color}">● {est_corto}</text>'
+            )
+            if ev.reflectancia_dB is not None:
+                linea_y += 13.0
+                partes.append(
+                    f'  <text x="{cx_left + 8:.1f}" y="{linea_y:.1f}" font-size="8.6" '
+                    f'font-family="Consolas, monospace" fill="{sub_fg}">R: {ev.reflectancia_dB:.1f} dB</text>'
+                )
+
+        if sug:
+            linea_y += 15.0
+            partes.append(
+                f'  <rect x="{cx_left + 6:.1f}" y="{linea_y - 11.0:.1f}" width="{cw - 12:.1f}" height="15" rx="3" '
+                f'fill="{color}" fill-opacity="0.16"/>'
+            )
+            partes.append(
+                f'  <text x="{cx_left + 10:.1f}" y="{linea_y:.1f}" font-size="8.0" font-weight="600" '
+                f'fill="{color}">➜ {html.escape(sug)}</text>'
+            )
+
+        # Icono vectorial sobre la fibra
+        partes.append("  " + _icono_evento_svg(ev.tipo, x, y_linea, color, bg, fg, alerta))
+
+    # Regla de distancia inferior
+    if xs:
+        partes.append(
+            f'  <line x1="{xs[0]:.1f}" y1="{y_ruler:.1f}" x2="{xs[-1]:.1f}" y2="{y_ruler:.1f}" '
+            f'stroke="{ruler_fg}" stroke-width="1.1"/>'
+        )
+        ultimo_tick_x = -999.0
+        for i, ev in enumerate(eventos):
+            x = xs[i]
+            partes.append(
+                f'  <line x1="{x:.1f}" y1="{y_ruler - 4:.1f}" x2="{x:.1f}" y2="{y_ruler + 4:.1f}" '
+                f'stroke="{ruler_fg}" stroke-width="1.1"/>'
+            )
+            if x - ultimo_tick_x >= 52.0 or i == len(eventos) - 1:
+                partes.append(
+                    f'  <text x="{x:.1f}" y="{y_ruler + 16:.1f}" text-anchor="middle" font-size="8.5" '
+                    f'font-family="Consolas, monospace" fill="{sub_fg}">{ev.pos_km:.2f} km</text>'
+                )
+                ultimo_tick_x = x
+
+    # Barra de leyenda vectorial
+    partes.append(
+        f'  <rect x="20" y="{y_leyenda:.1f}" width="{ancho - 40:.1f}" height="30" rx="6" '
+        f'fill="{panel_bg}" stroke="{border}" stroke-width="0.9"/>'
+    )
+    items_leyenda = [
+        ("#2ea043", "CUMPLE"),
+        ("#d29922", "TOLERANCIA (7.1)"),
+        ("#f85149", "NO CUMPLE"),
+        ("#db6d28", "NO CONCLUYENTE"),
+        ("#7b8494", "NO EVALUABLE"),
+        ("#9aa4b2", "INFORMATIVO"),
+    ]
+    lx = 36.0
+    ly = y_leyenda + 19.0
+    for col, lbl in items_leyenda:
+        partes.append(f'  <rect x="{lx:.1f}" y="{y_leyenda + 10:.1f}" width="11" height="11" rx="2.5" fill="{col}"/>')
+        partes.append(f'  <text x="{lx + 16:.1f}" y="{ly:.1f}" font-size="9.0" fill="{fg}">{lbl}</text>')
+        lx += 34.0 + len(lbl) * 7.4
+
+    # Simbología compacta a la derecha de la leyenda
+    sim_txt = "Símbolos:  [TX] Inicio   ○× Empalme   >|< Conector   △ Ganancia   ■| Fin"
+    partes.append(
+        f'  <text x="{ancho - 34:.1f}" y="{ly:.1f}" text-anchor="end" font-size="8.8" fill="{sub_fg}">'
+        f'{html.escape(sim_txt)}</text>'
+    )
+
+    partes.append("</svg>")
+    return "\n".join(partes)
+
+
+def generar_unifilar_svg(
+    resultado: ResultadoEvaluacion,
+    ruta_svg: str,
+    tema_oscuro: bool = False,
+    escala_proporcional: bool = False,
+    mostrar_detalle: bool = True,
+    mostrar_recomendaciones: bool = False,
+    fuente: str = "Calibri",
+) -> str:
+    """
+    Genera y guarda el Mapa Unifilar Óptico en formato SVG vectorial puro.
+    Devuelve la ruta absoluta del archivo SVG generado.
+    """
+    os.makedirs(os.path.dirname(os.path.abspath(ruta_svg)), exist_ok=True)
+    svg = generar_unifilar_svg_texto(
+        resultado,
+        tema_oscuro=tema_oscuro,
+        escala_proporcional=escala_proporcional,
+        mostrar_detalle=mostrar_detalle,
+        mostrar_recomendaciones=mostrar_recomendaciones,
+        fuente=fuente,
+    )
+    with open(ruta_svg, "w", encoding="utf-8") as f:
+        f.write(svg)
+    return os.path.abspath(ruta_svg)
+
 
 def generar_unifilar_png(
     resultado: ResultadoEvaluacion,
@@ -34,7 +521,7 @@ def generar_unifilar_png(
     tema_oscuro: bool = False,
 ) -> str:
     """
-    Genera el Mapa Unifilar Óptico Vectorial (esquema del enlace) a partir de un ResultadoEvaluacion.
+    Genera el Mapa Unifilar Óptico en PNG de alta resolución (compatible con PDF/Excel y CLI).
     Devuelve la ruta absoluta del PNG generado.
     """
     med = resultado.medicion
@@ -53,11 +540,9 @@ def generar_unifilar_png(
     fig.patch.set_facecolor(bg)
     ax.set_facecolor(bg)
 
-    # Posiciones uniformes en X para legibilidad tipo LinkMap (VeEX / VIAVI)
     xs = list(range(len(eventos)))
     y_linea = 0.0
 
-    # Dibujar secciones (tramos de fibra)
     for i, sec in enumerate(secciones):
         if i + 1 >= len(xs):
             break
@@ -65,7 +550,6 @@ def generar_unifilar_png(
         color = COLOR_ESTADO.get(sec.estado, "#58a6ff")
         ax.plot([x0, x1], [y_linea, y_linea], color=color, linewidth=4.5, solid_capstyle="butt", zorder=2)
 
-        # Etiqueta de sección debajo de la fibra
         xm = 0.5 * (x0 + x1)
         etiqueta_sec = f"{sec.longitud_km:.2f} km\n{sec.pendiente_dB_km:.3f} dB/km"
         y_off = -0.34 if (i % 2 == 0) else -0.62
@@ -80,7 +564,6 @@ def generar_unifilar_png(
             fontweight="bold" if sec.estado == "NO CUMPLE" else "normal",
         )
 
-    # Dibujar nodos de eventos
     for i, ev in enumerate(eventos):
         x = xs[i]
         color = COLOR_ESTADO.get(ev.estado, "#58a6ff")
@@ -89,7 +572,6 @@ def generar_unifilar_png(
 
         ax.scatter([x], [y_linea], s=size, c=color, marker=marker, edgecolors=fg, linewidths=1.0, zorder=4)
 
-        # Etiqueta superior alternada en altura para evitar solapamiento
         y_top = 0.30 if (i % 2 == 0) else 0.72
         ax.plot([x, x], [0.06, y_top - 0.04], color=sub_fg, linewidth=0.7, linestyle=":", zorder=1)
 
@@ -115,14 +597,13 @@ def generar_unifilar_png(
             ),
         )
 
-    # Encabezado y veredicto
     color_ver = "#2ea043" if resultado.veredicto_base == "EN BUENAS CONDICIONES" else "#f85149"
-    titulo = (
+    titulo_str = (
         f"IMLOptic · Mapa Unifilar Óptico  |  {med.archivo_origen or med.equipo}  "
         f"({med.lambda_nm} nm · {med.pulso_ns:.0f} ns · L={med.longitud_km:.3f} km · "
         f"Pérd={med.perdida_tramo_dB:.3f} dB)"
     )
-    ax.set_title(titulo, color=fg, fontsize=10.0, fontweight="bold", pad=12, loc="left")
+    ax.set_title(titulo_str, color=fg, fontsize=10.0, fontweight="bold", pad=12, loc="left")
     ax.text(
         0.995,
         1.03,
@@ -136,7 +617,6 @@ def generar_unifilar_png(
         bbox=dict(boxstyle="round,pad=0.3", facecolor=color_ver, edgecolor="none"),
     )
 
-    # Leyenda compacta
     parches = [
         mpatches.Patch(color="#2ea043", label="CUMPLE"),
         mpatches.Patch(color="#d29922", label="TOLERANCIA (7.1)"),

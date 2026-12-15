@@ -4,7 +4,7 @@ from copy import deepcopy
 from math import isfinite
 from pathlib import Path
 
-from PySide6.QtCore import QSaveFile, QIODevice
+from PySide6.QtCore import QIODevice, QSaveFile, Qt
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout,
     QLineEdit, QMessageBox, QPlainTextEdit, QScrollArea, QSpinBox, QTableWidgetItem,
@@ -72,6 +72,7 @@ class Inspector(QScrollArea):
         self.campos = {}
         for nombre in IDENTIDAD:
             w = QLineEdit()
+            w.setAlignment(Qt.AlignmentFlag.AlignLeft)
             f.addRow(nombre.capitalize(), w)
             self.campos[nombre] = w
             w.editingFinished.connect(cambio)
@@ -80,6 +81,11 @@ class Inspector(QScrollArea):
         for w in [self.onda, self.ior, *self.param.values()]:
             w.valueChanged.connect(cambio)
         self.setEnabled(False)
+
+    def limpiar(self):
+        self.setEnabled(False)
+        for w in self.campos.values():
+            w.clear()
 
     def mostrar(self, t, cfg):
         self.setEnabled(True)
@@ -93,6 +99,7 @@ class Inspector(QScrollArea):
             w.setValue(defecto if valor is None else valor)
         for nombre, w in self.campos.items():
             w.setText(getattr(t.base, nombre) or "")
+            w.setCursorPosition(0)
 
     def aplicar(self, t):
         t.base.lambda_nm = self.onda.value()

@@ -38,16 +38,67 @@ class Sesion:
         self.trazas: list[Traza] = []
         self.activa = None
         self.lote = None
+        self._prox_grupo = 0
+
+    def reservar_grupos(self, cantidad=1):
+        inicio = self._prox_grupo
+        self._prox_grupo += max(1, cantidad)
+        return inicio
+
+    def archivos_disco(self):
+        return list(dict.fromkeys(t.archivo for t in self.trazas if Path(t.archivo).is_absolute()))
+
+    def eliminar_trazas(self, seleccion):
+        """Elimina una o varias trazas y devuelve (eliminadas, requiere_recorrelacionar_lote)."""
+        objetivos = set(seleccion)
+        if not objetivos:
+            return 0, False
+        archivos_antes = self.archivos_disco()
+        idx_activa = self.trazas.index(self.activa) if self.activa in self.trazas else -1
+        antes = len(self.trazas)
+        self.trazas = [t for t in self.trazas if t not in objetivos]
+        eliminadas = antes - len(self.trazas)
+        if not eliminadas:
+            return 0, False
+
+        # Reasignar traza activa de forma predecible
+        if not self.trazas:
+            self.activa = None
+        elif self.activa not in self.trazas:
+            nuevo_idx = min(max(idx_activa, 0), len(self.trazas) - 1)
+            self.activa = self.trazas[nuevo_idx]
+
+        # Recalcular las trazas restantes por si se rompió un par bidireccional
+        if self.trazas:
+            self.recalcular()
+
+        archivos_despues = self.archivos_disco()
+        if len(archivos_despues) < 2:
+            self.lote = None
+            return eliminadas, False
+        requiere_lote = archivos_despues != archivos_antes
+        if requiere_lote:
+            self.lote = None
+        return eliminadas, requiere_lote
 
     def asociada(self, t):
         if t.par is None:
             return None
-        candidatas = [x for x in self.trazas if x.par == t.par
-                      and x.base.sentido != t.base.sentido
-                      and x.base.lambda_nm == t.base.lambda_nm]
+        candidatas = [
+            x
+            for x in self.trazas
+            if x.par == t.par
+            and x.base.sentido != t.base.sentido
+            and x.base.lambda_nm == t.base.lambda_nm
+        ]
         if len(candidatas) == 1:
-            propias = [x for x in self.trazas if x.par == t.par
-                       and x.base.sentido == t.base.sentido and x.base.lambda_nm == t.base.lambda_nm]
+            propias = [
+                x
+                for x in self.trazas
+                if x.par == t.par
+                and x.base.sentido == t.base.sentido
+                and x.base.lambda_nm == t.base.lambda_nm
+            ]
             if len(propias) == 1:
                 return candidatas[0]
         return None
@@ -55,8 +106,13 @@ class Sesion:
     def evaluar(self, t, cfg):
         m = deepcopy(t.base)
         validar_extraccion(m, float(cfg["tolerancia_cierre_dB"]))
-        return evaluar_medicion(m, cfg, self.catalogo, es_bidireccional=self.asociada(t) is not None,
-                                **t.opciones)
+        return evaluar_medicion(
+            m,
+            cfg,
+            self.catalogo,
+            es_bidireccional=self.asociada(t) is not None,
+            **t.opciones,
+        )
 
     def recalcular(self, cfg=None):
         # Se publican los cambios juntos para evitar mezclar criterios distintos.
@@ -68,6 +124,8 @@ class Sesion:
 
     def comparar(self):
         t = self.activa
+        if t is None:
+            return None, None
         ventanas = bidir = None
         hermanas = [x.resultado.medicion for x in self.trazas if x.grupo == t.grupo]
         bandas = [[m for m in hermanas if abs(m.lambda_nm - onda) <= 35] for onda in (1310, 1550)]
@@ -76,13 +134,18 @@ class Sesion:
         otra = self.asociada(t)
         if otra:
             ab, ba = (t, otra) if t.base.sentido == "OE" else (otra, t)
-            bidir = analizar_bidireccional(ab.resultado.medicion, ba.resultado.medicion,
-                                          self.cfg, self.catalogo)
+            bidir = analizar_bidireccional(
+                ab.resultado.medicion,
+                ba.resultado.medicion,
+                self.cfg,
+                self.catalogo,
+            )
         return ventanas, bidir
 
 
 class Carga(QThread):
     """Solo procesa datos. La ventana incorpora el resultado tras finished."""
+
     progreso = Signal(str)
 
     def __init__(self, rutas, modo, sesion):
@@ -90,9 +153,8 @@ class Carga(QThread):
         self.rutas = rutas
         self.modo = modo
         self.cfg = deepcopy(sesion.cfg)
-        self.inicio = len(sesion.trazas)
-        self.anteriores = list(dict.fromkeys(t.archivo for t in sesion.trazas
-                                             if Path(t.archivo).is_absolute()))
+        self.inicio = sesion.reservar_grupos(len(rutas) or 1)
+        self.anteriores = sesion.archivos_disco()
         self.nuevas = []
         self.errores = []
         self.lote = sesion.lote
@@ -101,7 +163,7 @@ class Carga(QThread):
     def run(self):
         try:
             for i, ruta in enumerate(self.rutas):
-                self.progreso.emit(f"Leyendo {i+1}/{len(self.rutas)} · {Path(ruta).name}")
+                self.progreso.emit(f"Leyendo {i + 1}/{len(self.rutas)} · {Path(ruta).name}")
                 try:
                     meds, formato, error = cargar_archivo(ruta, self.cfg["tolerancia_cierre_dB"])
                     if error or not meds:
@@ -122,5 +184,7 @@ class Carga(QThread):
                 self.lote = None
                 self.progreso.emit("Correlacionando fallas de los archivos originales…")
                 self.lote = analizar_lote_cable(self.validas, cfg=self.cfg)
+            elif len(self.validas) < 2:
+                self.lote = None
         except Exception as exc:
             self.errores.append(f"Lote · {exc}")
