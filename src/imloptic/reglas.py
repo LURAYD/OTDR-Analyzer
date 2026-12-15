@@ -13,7 +13,7 @@ from imloptic.modelo import (
     Observacion,
     ResultadoEvaluacion,
 )
-from imloptic.normalizacion import delta_z_km, distancia_fisica_km
+from imloptic.normalizacion import adz_estimada_km, delta_z_km, distancia_fisica_km
 from imloptic.observaciones import CatalogoObservaciones
 
 
@@ -67,6 +67,54 @@ def _generar_nombre_reporte(med: Medicion) -> str:
         vent = str(med.lambda_nm)
     sent = med.sentido if med.sentido in ("OE", "EO") else "OE"
     return f"{orig}_{ext}_{fib}_{vent}_{sent}"
+
+
+def _detectar_ghost_fresnel(
+    ev: Evento,
+    previos: list[Evento],
+    dz_km: float,
+    umbral_refl_origen_dB: float = -40.0,
+    max_perdida_ghost_dB: float = 0.05,
+) -> Optional[str]:
+    """
+    Detecta de forma determinista un posible evento fantasma (eco Fresnel)
+    exigiendo tres firmas simultáneas:
+      1) Evento candidato reflexivo con pérdida neta cercana a 0 dB (|L| <= 0,05 dB).
+      2) Al menos un reflector previo fuerte (reflectancia > -40 dB).
+      3) Posición coincidente con múltiplo entero (2*z_i, 3*z_i) o rebote cruzado
+         z_j + (z_j - z_i) dentro de tolerancia espacial ligada a delta_z.
+    """
+    if ev.reflectancia_dB is None:
+        return None
+    if ev.perdida_dB is not None and abs(ev.perdida_dB) > max_perdida_ghost_dB:
+        return None
+
+    tol_km = max(0.030, 1.5 * dz_km)
+    fuertes = [
+        p
+        for p in previos
+        if p.pos_km > 0.05
+        and p.reflectancia_dB is not None
+        and p.reflectancia_dB > umbral_refl_origen_dB
+    ]
+    if not fuertes:
+        return None
+
+    for p in fuertes:
+        for k in (2, 3):
+            if abs(ev.pos_km - k * p.pos_km) <= tol_km:
+                return f"{k} × {p.pos_km:.3f} km"
+
+    for i in range(len(fuertes)):
+        for j in range(i + 1, len(fuertes)):
+            zi, zj = fuertes[i].pos_km, fuertes[j].pos_km
+            if (zj - zi) <= 0.05:
+                continue
+            z_eco = zj + (zj - zi)
+            if abs(ev.pos_km - z_eco) <= tol_km:
+                return f"{zj:.3f} + ({zj:.3f} − {zi:.3f}) km"
+
+    return None
 
 
 def evaluar_medicion(
@@ -345,12 +393,44 @@ def evaluar_medicion(
 
         if idx > 0 and dz_km > 0:
             ev_prev = med.eventos[idx - 1]
-            if ev_prev.tipo not in ("inicio", "fin", "fin_alcance") and (ev.pos_km - ev_prev.pos_km) < dz_km:
+            sep_km = ev.pos_km - ev_prev.pos_km
+            if ev_prev.tipo not in ("inicio", "fin", "fin_alcance") and sep_km < dz_km:
                 o_l12 = catalogo.crear(
                     "OBS-L12", pos_km=ev.pos_km, pos1=f"{ev_prev.pos_km:.3f}", pos2=f"{ev.pos_km:.3f}"
                 )
                 ev.observaciones.append(o_l12)
                 obs_globales.append(o_l12)
+            elif (
+                ev_prev.tipo not in ("inicio", "fin", "fin_alcance")
+                and ev_prev.reflectancia_dB is not None
+            ):
+                adz_km = adz_estimada_km(med.pulso_ns, med.ior, ev_prev.reflectancia_dB)
+                if dz_km <= sep_km < adz_km:
+                    o_d01 = catalogo.crear(
+                        "OBS-D01",
+                        pos_km=ev.pos_km,
+                        adz_m=f"{adz_km * 1000.0:.0f}",
+                        pos_prev=f"{ev_prev.pos_km:.3f}",
+                        refl_prev=f"{ev_prev.reflectancia_dB:.2f}",
+                        sep_m=f"{sep_km * 1000.0:.0f}",
+                    )
+                    ev.observaciones.append(o_d01)
+                    obs_globales.append(o_d01)
+
+        regla_ghost = _detectar_ghost_fresnel(ev, med.eventos[:idx], dz_km)
+        if regla_ghost is not None:
+            o_g01 = catalogo.crear(
+                "OBS-G01",
+                pos_km=ev.pos_km,
+                val=f"{ev.perdida_dB:.3f}" if ev.perdida_dB is not None else "0,000",
+                refl=f"{ev.reflectancia_dB:.2f}",
+                regla=regla_ghost,
+            )
+            ev.observaciones.append(o_g01)
+            obs_globales.append(o_g01)
+            hallazgos.append(
+                HallazgoIntegridad("POSIBLE-GHOST", "Posible evento fantasma (eco Fresnel)", o_g01.texto, "8.1.2, IEC 61746-1")
+            )
 
         if ev.tipo == "conector":
             ev.clausula = "7.3"

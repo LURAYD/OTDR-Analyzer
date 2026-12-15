@@ -77,10 +77,19 @@ def alinear_eventos_dp(
     return pares
 
 
-def coeficiente_curvatura_marcuse(lambda_nm: float, radio_mm: float) -> float:
+FACTOR_ELASTO_OPTICO_SILICE = 1.28
+
+
+def coeficiente_curvatura_marcuse(
+    lambda_nm: float,
+    radio_mm: float,
+    correccion_elasto_optica: bool = True,
+) -> float:
     """
     Calcula el coeficiente de atenuación por macrocurvatura 2*alpha (dB/m)
     según Marcuse (1976) / Faustini & Martini (IEEE JLT, vol. 15, no. 4, 1997)
+    con corrección de radio efectivo por efecto elasto-óptico en sílice
+    (R_eff = 1.28 * R; Schermer & Cole, IEEE JQE, vol. 43, no. 10, 2007)
     para fibra monomodo estándar ITU-T G.652 (a=4.1 um, n1=1.4682, n2=1.4629).
     """
     from scipy.special import kv
@@ -89,7 +98,8 @@ def coeficiente_curvatura_marcuse(lambda_nm: float, radio_mm: float) -> float:
     n1 = 1.4682
     n2 = 1.4629
     lam = lambda_nm * 1e-9
-    R = max(radio_mm * 1e-3, 1e-4)
+    factor_r = FACTOR_ELASTO_OPTICO_SILICE if correccion_elasto_optica else 1.0
+    R = max(radio_mm * 1e-3, 1e-4) * factor_r
 
     na = math.sqrt(n1 * n1 - n2 * n2)
     V = (2.0 * math.pi * a / lam) * na
@@ -156,7 +166,7 @@ def _estimar_curvatura_marcuse(p1310: Optional[float], p1550: Optional[float]) -
     gamma = p1550 / p1310
     dif = p1550 - p1310
     r_est = estimar_radio_curvatura_marcuse_mm(p1310, p1550)
-    radio_txt = f"~{r_est:.1f} mm (Marcuse G.652)" if r_est is not None else "N/D"
+    radio_txt = f"~{r_est:.1f} mm (Marcuse / Schermer-Cole G.652)" if r_est is not None else "N/D"
     if gamma >= 4.0 or dif >= 0.50:
         return round(gamma, 2), radio_txt, "Crítica (radio cerrado en bandeja)"
     if gamma >= 2.0 or dif >= 0.15:

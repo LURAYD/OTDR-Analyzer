@@ -2,8 +2,40 @@
 
 from imloptic.extraccion.api import cargar_archivo
 from imloptic.modelo import FallaCorrelacionada, ResultadoEvaluacion, ResultadoLoteCable
+from imloptic.normalizacion import delta_z_km
 from imloptic.observaciones import CatalogoObservaciones
 from imloptic.reglas import cargar_configuracion, evaluar_medicion
+
+
+def _tolerancia_adaptativa_km(resultados: list[ResultadoEvaluacion]) -> float:
+    dzs = [
+        delta_z_km(r.medicion.pulso_ns, r.medicion.ior)
+        for r in resultados
+        if r.medicion.pulso_ns > 0 and r.medicion.ior > 0
+    ]
+    if not dzs:
+        return 0.25
+    return max(0.05, min(0.35, 3.0 * max(dzs)))
+
+
+def agrupar_fallas_1d(
+    candidatos: list[tuple[float, str, float]],
+    tolerancia_km: float,
+) -> list[list[tuple[float, str, float]]]:
+    """
+    Clustering determinista 1D (single-linkage): ordena por posición óptica y
+    encadena fallas consecutivas separadas por <= tolerancia_km.
+    """
+    if not candidatos:
+        return []
+    ordenados = sorted(candidatos, key=lambda t: t[0])
+    grupos: list[list[tuple[float, str, float]]] = [[ordenados[0]]]
+    for item in ordenados[1:]:
+        if (item[0] - grupos[-1][-1][0]) <= tolerancia_km:
+            grupos[-1].append(item)
+        else:
+            grupos.append([item])
+    return grupos
 
 
 def analizar_lote_cable(
@@ -11,7 +43,7 @@ def analizar_lote_cable(
     cfg: dict | None = None,
     catalogo: CatalogoObservaciones | None = None,
     tipo_conector: str = "SC/APC",
-    tolerancia_mufa_km: float = 0.25,
+    tolerancia_mufa_km: float | None = None,
 ) -> ResultadoLoteCable:
     if cfg is None:
         cfg = cargar_configuracion()
@@ -23,6 +55,12 @@ def analizar_lote_cable(
         meds, _fmt, _err = cargar_archivo(ruta, tol_cierre_dB=float(cfg.get("tolerancia_cierre_dB", 0.02)))
         for m in meds:
             resultados.append(evaluar_medicion(m, cfg=cfg, catalogo=catalogo, tipo_conector=tipo_conector))
+
+    tol_km = (
+        float(tolerancia_mufa_km)
+        if tolerancia_mufa_km is not None
+        else _tolerancia_adaptativa_km(resultados)
+    )
 
     candidatos: list[tuple[float, str, float]] = []
     for res in resultados:
@@ -36,21 +74,8 @@ def analizar_lote_cable(
             ):
                 candidatos.append((ev.pos_km, etiqueta, ev.perdida_dB))
 
-    candidatos.sort(key=lambda t: t[0])
     fallas_corr: list[FallaCorrelacionada] = []
-    usados = [False] * len(candidatos)
-
-    for i in range(len(candidatos)):
-        if usados[i]:
-            continue
-        grupo = [candidatos[i]]
-        usados[i] = True
-        for j in range(i + 1, len(candidatos)):
-            if usados[j]:
-                continue
-            if abs(candidatos[j][0] - candidatos[i][0]) <= tolerancia_mufa_km:
-                grupo.append(candidatos[j])
-                usados[j] = True
+    for grupo in agrupar_fallas_1d(candidatos, tol_km):
         fibras_unicas = sorted({g[1] for g in grupo})
         if len(fibras_unicas) >= 2:
             pos_media = sum(g[0] for g in grupo) / len(grupo)

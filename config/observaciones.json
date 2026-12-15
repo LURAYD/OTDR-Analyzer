@@ -178,5 +178,15 @@
     "clausula": "7.2",
     "severidad": "INFORMATIVO",
     "plantilla": "Falla correlacionada multi-fibra cerca de {pos} km ({n_fibras} fibras afectadas: {fibras}): indica daño en la caja de empalme o en el cable completo, no una fusión aislada."
+  },
+  "OBS-G01": {
+    "clausula": "8.1.2, IEC 61746-1",
+    "severidad": "INFORMATIVO",
+    "plantilla": "Posible evento fantasma (eco Fresnel) en {pos} km (pérdida {val} dB, reflectancia {refl} dB): coincide con {regla} respecto a un reflector previo de alta reflectancia. Verificar antes de intervenir en campo."
+  },
+  "OBS-D01": {
+    "clausula": "8.1.2, IEC 61746-1",
+    "severidad": "INFORMATIVO",
+    "plantilla": "Evento en {pos} km dentro de la zona muerta de atenuación estimada (ADZ ≈ {adz_m} m) tras el evento reflexivo en {pos_prev} km (refl. {refl_prev} dB, separación {sep_m} m): pérdida y pendiente potencialmente contaminadas por saturación del detector."
   }
 }

@@ -92,6 +92,27 @@ def delta_z_km(pulso_ns: float, ior: float) -> float:
     return (C_KM_POR_S * tau_s) / (2.0 * ior)
 
 
+def adz_estimada_km(
+    pulso_ns: float,
+    ior: float,
+    reflectancia_dB: Optional[float] = None,
+) -> float:
+    """
+    Estima la Zona Muerta de Atenuación (ADZ, km) conforme a IEC 61746-1:2009.
+    Para una reflexión de referencia de -45 dB, la cola de recuperación del
+    fotodiodo se aproxima a ~3 * delta_z; reflexiones más fuertes (> -45 dB)
+    prolongan la saturación hasta ~5 * delta_z.
+    """
+    dz = delta_z_km(pulso_ns, ior)
+    if dz <= 0.0:
+        return 0.0
+    factor = 3.0
+    if reflectancia_dB is not None and reflectancia_dB > -45.0:
+        exceso = min(reflectancia_dB - (-45.0), 30.0)
+        factor = 3.0 + 2.0 * (exceso / 30.0)
+    return dz * factor
+
+
 def distancia_fisica_km(distancia_optica_km: float, factor_helicoidal_pct: float = 0.0) -> float:
     if factor_helicoidal_pct <= 0:
         return distancia_optica_km
