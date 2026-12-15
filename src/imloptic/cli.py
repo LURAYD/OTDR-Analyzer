@@ -14,11 +14,14 @@ from imloptic.reglas import cargar_configuracion
 
 
 def main() -> None:
-    carpeta = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
-        "DOCUMENTOS_ASIGNACION_INDICACIONES_DATOS",
-        "Lecturas OTDR - Para Semestral",
-    )
+    raiz_repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    carpeta = os.path.join(raiz_repo, "trazas_ejemplo")
+    if not os.path.isdir(carpeta):
+        carpeta = os.path.join(
+            os.path.dirname(raiz_repo),
+            "DOCUMENTOS_ASIGNACION_INDICACIONES_DATOS",
+            "Lecturas OTDR - Para Semestral",
+        )
     pdfs = sorted(glob.glob(os.path.join(carpeta, "*.pdf")))
     if not pdfs:
         print("No se encontraron PDFs en:", carpeta)

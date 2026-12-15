@@ -12,11 +12,13 @@ from imloptic.extraccion.api import cargar_pdf
 from imloptic.observaciones import CatalogoObservaciones
 from imloptic.reglas import cargar_configuracion, evaluar_medicion
 
-CARPETA_TRAZAS = os.path.join(
-    os.path.dirname(BASE),
-    "DOCUMENTOS_ASIGNACION_INDICACIONES_DATOS",
-    "Lecturas OTDR - Para Semestral",
-)
+CARPETA_TRAZAS = os.path.join(BASE, "trazas_ejemplo")
+if not os.path.isdir(CARPETA_TRAZAS):
+    CARPETA_TRAZAS = os.path.join(
+        os.path.dirname(BASE),
+        "DOCUMENTOS_ASIGNACION_INDICACIONES_DATOS",
+        "Lecturas OTDR - Para Semestral",
+    )
 
 
 class TestTrazasEjemplo(unittest.TestCase):

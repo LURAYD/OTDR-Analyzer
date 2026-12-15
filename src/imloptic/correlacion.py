@@ -77,6 +77,72 @@ def alinear_eventos_dp(
     return pares
 
 
+def coeficiente_curvatura_marcuse(lambda_nm: float, radio_mm: float) -> float:
+    """
+    Calcula el coeficiente de atenuación por macrocurvatura 2*alpha (dB/m)
+    según Marcuse (1976) / Faustini & Martini (IEEE JLT, vol. 15, no. 4, 1997)
+    para fibra monomodo estándar ITU-T G.652 (a=4.1 um, n1=1.4682, n2=1.4629).
+    """
+    from scipy.special import kv
+
+    a = 4.1e-6
+    n1 = 1.4682
+    n2 = 1.4629
+    lam = lambda_nm * 1e-9
+    R = max(radio_mm * 1e-3, 1e-4)
+
+    na = math.sqrt(n1 * n1 - n2 * n2)
+    V = (2.0 * math.pi * a / lam) * na
+    W = max(1.1428 * V - 0.9960, 0.05)
+    U = math.sqrt(max(V * V - W * W, 1e-6))
+
+    gamma = W / a
+    kappa = U / a
+    n_eff = math.sqrt(n2 * n2 + (n1 * n1 - n2 * n2) * (W / V) ** 2)
+    beta = (2.0 * math.pi / lam) * n_eff
+
+    k1 = float(kv(1, gamma * a))
+    prefactor = (math.sqrt(math.pi) * (kappa ** 2)) / (
+        2.0 * (gamma ** 1.5) * (V ** 2) * math.sqrt(R) * (k1 ** 2)
+    )
+    exponente = -(2.0 * (gamma ** 3) * R) / (3.0 * (beta ** 2))
+    if exponente < -700.0:
+        return 0.0
+    alpha_np_m = prefactor * math.exp(exponente)
+    return 4.342944819 * alpha_np_m
+
+
+def estimar_radio_curvatura_marcuse_mm(p1310: float, p1550: float) -> Optional[float]:
+    """
+    Resuelve por bisección determinista el radio de curvatura equivalente R (mm)
+    cuya razón espectral de Marcuse alpha(1550, R)/alpha(1310, R) iguala P1550/P1310.
+    """
+    if p1310 <= 0.005 or p1550 <= p1310:
+        return None
+    gamma_obj = p1550 / p1310
+
+    def razon(r_mm: float) -> float:
+        a13 = coeficiente_curvatura_marcuse(1310.0, r_mm)
+        a15 = coeficiente_curvatura_marcuse(1550.0, r_mm)
+        if a13 <= 1e-30:
+            return 1e9
+        return a15 / a13
+
+    r_lo, r_hi = 4.0, 32.0
+    if gamma_obj <= razon(r_lo):
+        return r_lo
+    if gamma_obj >= razon(r_hi):
+        return r_hi
+
+    for _ in range(40):
+        r_mid = 0.5 * (r_lo + r_hi)
+        if razon(r_mid) < gamma_obj:
+            r_lo = r_mid
+        else:
+            r_hi = r_mid
+    return round(0.5 * (r_lo + r_hi), 1)
+
+
 def _estimar_curvatura_marcuse(p1310: Optional[float], p1550: Optional[float]) -> tuple[Optional[float], Optional[str], str]:
     if p1550 is None:
         return None, None, "Moderada"
@@ -89,11 +155,13 @@ def _estimar_curvatura_marcuse(p1310: Optional[float], p1550: Optional[float]) -
 
     gamma = p1550 / p1310
     dif = p1550 - p1310
+    r_est = estimar_radio_curvatura_marcuse_mm(p1310, p1550)
+    radio_txt = f"~{r_est:.1f} mm (Marcuse G.652)" if r_est is not None else "N/D"
     if gamma >= 4.0 or dif >= 0.50:
-        return round(gamma, 2), "< 10 mm", "Crítica (radio cerrado en bandeja)"
+        return round(gamma, 2), radio_txt, "Crítica (radio cerrado en bandeja)"
     if gamma >= 2.0 or dif >= 0.15:
-        return round(gamma, 2), "10–15 mm", "Alta"
-    return round(gamma, 2), "15–22 mm", "Moderada"
+        return round(gamma, 2), radio_txt, "Alta"
+    return round(gamma, 2), radio_txt, "Moderada"
 
 
 def comparar_ventanas(
