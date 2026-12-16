@@ -130,8 +130,10 @@ class TestInterfazEscritorio(unittest.TestCase):
             textos_barra = [a.text() for a in v.barra.actions() if a.text()]
             self.assertEqual(textos_barra, [])
 
-            # Inspector oculto por defecto, Recomendaciones en el lado derecho, Bidireccional oculto por defecto
+            # Ambos paneles derechos ocultos por defecto hasta elegirlos en Paneles; Bidireccional oculto por defecto
             self.assertTrue(v.dock_inspector.isHidden())
+            self.assertTrue(v.dock_recomendaciones.isHidden())
+            self.assertFalse(v.recomendaciones_activas)
             self.assertEqual(v.dockWidgetArea(v.dock_recomendaciones), Qt.DockWidgetArea.RightDockWidgetArea)
             self.assertFalse(v.vistas.pestana_visible("bidir"))
             self.assertFalse(v.act_bidireccional.isChecked())
@@ -186,12 +188,29 @@ class TestInterfazEscritorio(unittest.TestCase):
             v.refrescar()
 
             self.assertEqual(len(v.sesion.trazas), 2)
-            self.assertIsNotNone(v.resumen_rec)
-            self.assertGreater(v.vistas.panel_rec.tabla.rowCount(), 0)
-            self.assertFalse(v.vistas.banner_rec.isHidden())
+            # Recomendaciones apagadas y ocultas hasta que el usuario las active
+            self.assertIsNone(v.resumen_rec)
+            self.assertTrue(v.vistas.banner_rec.isHidden())
+            self.assertTrue(v.dock_recomendaciones.isHidden())
+            self.assertTrue(v.dock_inspector.isHidden())
             self.assertTrue(v.vistas.btn_calculos.isEnabled())
             self.assertEqual(v.vistas.tarjetas["cierre"].text(), "OK")
             self.assertIn("nm", v.vistas.tarjetas["lambda"].text())
+
+            # Caso especial VeEX / 1625 nm abre automáticamente el Inspector de propiedades
+            ruta_veex = os.path.join(CARPETA_TRAZAS, "Lectura OTDR - #4 - VEEX.pdf")
+            meds_vx, _fmt_vx, err_vx = cargar_pdf(ruta_veex)
+            self.assertIsNone(err_vx)
+            t_vx = Traza(meds_vx[0], ruta_veex, v.sesion.reservar_grupos(1))
+            t_vx.resultado = v.sesion.evaluar(t_vx, v.sesion.cfg)
+            v.sesion.trazas.append(t_vx)
+            v.seleccionar(t_vx)
+            self.assertFalse(v.dock_inspector.isHidden())
+            self.assertTrue(v._inspector_auto)
+            # Al volver a una traza normal 1550 nm, el Inspector auto-abierto se vuelve a ocultar
+            v.seleccionar(v.sesion.trazas[1])
+            self.assertTrue(v.dock_inspector.isHidden())
+            v.eliminar_trazas([t_vx])
 
             # Bloqueo de archivos duplicados por nombre (sin importar ruta ni mayúsculas)
             nuevas, dups = v._filtrar_duplicados([ruta, ruta.upper(), "/otra/carpeta/nueva.pdf"])
@@ -226,7 +245,24 @@ class TestInterfazEscritorio(unittest.TestCase):
                 args = mock_msg.call_args[0]
                 self.assertIn("7.1", args[1])
 
-            # Apagar y volver a encender recomendaciones
+            # Encender recomendaciones desde Herramientas/Paneles (tarjetas desplegables) y luego volver a apagar
+            v.establecer_recomendaciones(True)
+            self.assertTrue(v.recomendaciones_activas)
+            self.assertIsNotNone(v.resumen_rec)
+            self.assertGreater(len(v.vistas.panel_rec.tarjetas), 0)
+            self.assertTrue(v.vistas.panel_rec.tarjetas[0].cuerpo.isHidden())
+            v.vistas.panel_rec.tarjetas[0].establecer_abierta(True)
+            self.assertFalse(v.vistas.panel_rec.tarjetas[0].cuerpo.isHidden())
+            self.assertFalse(v.vistas.banner_rec.isHidden())
+            self.assertFalse(v.dock_recomendaciones.isHidden())
+
+            # Filtros en Salto por Salto (EVENTOS)
+            v.vistas.filtro_ev.setCurrentText("Solo fallas (NO CUMPLE)")
+            ocultas = sum(v.vistas.ev.isRowHidden(i) for i in range(v.vistas.ev.rowCount()))
+            self.assertGreater(ocultas, 0)
+            v.vistas.filtro_ev.setCurrentText("Todos los eventos")
+            self.assertEqual(sum(v.vistas.ev.isRowHidden(i) for i in range(v.vistas.ev.rowCount())), 0)
+
             v.establecer_recomendaciones(False)
             self.assertFalse(v.recomendaciones_activas)
             self.assertIsNone(v.resumen_rec)

@@ -45,13 +45,27 @@ def _filas_fuera_de_rango(resultado: ResultadoEvaluacion) -> list[list[str]]:
                 val_parts.append(f"P={ev.perdida_dB:.3f} dB")
             if ev.reflectancia_dB is not None:
                 val_parts.append(f"R={ev.reflectancia_dB:.2f} dB")
+            if ev.observaciones:
+                # Priorizar alarma de reflectancia/pérdida antes de la nota 8.1.2 de bobina de lanzamiento
+                ordenadas = sorted(
+                    ev.observaciones,
+                    key=lambda o: (0 if o.codigo.startswith(("OBS-C", "OBS-E")) else 1),
+                )
+                if ev.tipo == "inicio" and any(o.codigo == "OBS-C02" for o in ordenadas) and any(o.codigo == "OBS-L04" for o in ordenadas):
+                    obs_c = next(o.texto for o in ordenadas if o.codigo == "OBS-C02")
+                    obs_l = next(o.texto for o in ordenadas if o.codigo == "OBS-L04")
+                    texto_obs = f"Alarma por reflectancia (7.3): {obs_c} Nota de evaluación (8.1.2): {obs_l}"
+                else:
+                    texto_obs = " | ".join(o.texto for o in ordenadas)
+            else:
+                texto_obs = "Fuera de umbral"
             filas.append([
                 f"Evento #{ev.n} ({ev.tipo})",
                 f"{ev.pos_km:.3f} km",
                 " / ".join(val_parts) or "—",
                 ev.clausula or "7.2",
                 ev.estado,
-                ev.observaciones[0].texto if ev.observaciones else "Fuera de umbral",
+                texto_obs,
             ])
     return filas
 
@@ -255,10 +269,13 @@ def exportar_reporte_pdf(
 ) -> str:
     """Exporta reporte corporativo en PDF (ReportLab) conforme al Apartado 11 con valores en rojo."""
     from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER, TA_LEFT
     from reportlab.lib.pagesizes import letter
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import inch
     from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    import re
+    from imloptic.clausulas import explicar_clausula
 
     m = resultado.medicion
     os.makedirs(os.path.dirname(os.path.abspath(ruta_pdf)), exist_ok=True)
@@ -280,9 +297,30 @@ def exportar_reporte_pdf(
         styles = getSampleStyleSheet()
         st_title = ParagraphStyle("T", parent=styles["Heading1"], fontSize=14, textColor=colors.HexColor("#0B3D91"), spaceAfter=4)
         st_h2 = ParagraphStyle("H2", parent=styles["Heading2"], fontSize=10.5, textColor=colors.HexColor("#0B3D91"), spaceBefore=10, spaceAfter=4)
-        st_small = ParagraphStyle("Sm", parent=styles["Normal"], fontSize=7.5, leading=9.5)
+        st_small = ParagraphStyle("Sm", parent=styles["Normal"], fontSize=7.3, leading=9.2, alignment=TA_LEFT)
+        st_cell_c = ParagraphStyle("CellC", parent=st_small, fontSize=6.8, leading=8.5, alignment=TA_CENTER)
+        st_cell_c_red = ParagraphStyle("CellCRed", parent=st_cell_c, textColor=colors.HexColor("#CF222E"))
+        st_cell_l = ParagraphStyle("CellL", parent=st_small, fontSize=7.1, leading=9.0, alignment=TA_LEFT)
+        st_cell_l_red = ParagraphStyle("CellLRed", parent=st_cell_l, textColor=colors.HexColor("#CF222E"))
         st_red = ParagraphStyle("Red", parent=st_small, textColor=colors.HexColor("#CF222E"))
         st_obs = ParagraphStyle("Obs", parent=styles["Normal"], fontSize=8.0, leading=10.5, spaceAfter=2)
+
+        clausulas_citadas: list[str] = []
+
+        def _ancla_claus(tok: str) -> str:
+            return "claus_" + re.sub(r"[^a-zA-Z0-9]+", "_", tok.strip()).strip("_").lower()
+
+        def _link_clausula(texto: str, estilo=st_cell_c) -> Paragraph:
+            raw = (texto or "").strip()
+            if not raw or raw == "—":
+                return Paragraph("—", estilo)
+            partes = []
+            for tok in [p.strip() for p in raw.split(",") if p.strip()]:
+                if tok not in clausulas_citadas:
+                    clausulas_citadas.append(tok)
+                ancla = _ancla_claus(tok)
+                partes.append(f'<a href="#{ancla}" color="#0B3D91"><u>{html.escape(tok)}</u></a>')
+            return Paragraph(", ".join(partes), estilo)
 
         elems = []
         h_id = _hash_auditoria(resultado)
@@ -307,11 +345,11 @@ def exportar_reporte_pdf(
         elems.append(Paragraph("1. Propiedades de la Medida", st_h2))
         cierre_txt = m.validacion_cierre.detalle if m.validacion_cierre else "N/D"
         datos_prop = [
-            ["Equipo / Serie", f"{m.equipo} / {m.serie or '—'}", "Formato", m.formato],
-            ["Origen / Extremo", f"{m.origen or '—'} / {m.extremo or '—'}", "Fibra / Cable", f"{m.fibra or '—'} / {m.cable or '—'}"],
-            ["Fecha / Calibración", f"{m.fecha or '—'} / {m.calibracion or 'N/D'}", "Sentido / λ", f"{m.sentido} / {m.lambda_nm} nm"],
-            ["Pulso / Alcance / IOR", f"{m.pulso_ns:.0f} ns / {m.alcance_km:.1f} km / {m.ior}", "Long / Pérd / ORL", f"{m.longitud_km:.3f} km / {m.perdida_tramo_dB:.3f} dB / {f'{m.orl_dB:.2f} dB' if m.orl_dB is not None else 'N/D'}"],
-            ["Cierre de Pérdidas", Paragraph(html.escape(cierre_txt), st_small), "Medición", "Incompleta" if resultado.medicion_incompleta else "Completa"],
+            ["Equipo / Serie", Paragraph(html.escape(f"{m.equipo} / {m.serie or '—'}"), st_small), "Formato", Paragraph(html.escape(m.formato), st_small)],
+            ["Origen / Extremo", Paragraph(html.escape(f"{m.origen or '—'} / {m.extremo or '—'}"), st_small), "Fibra / Cable", Paragraph(html.escape(f"{m.fibra or '—'} / {m.cable or '—'}"), st_small)],
+            ["Fecha / Calibración", Paragraph(html.escape(f"{m.fecha or '—'} / {m.calibracion or 'N/D'}"), st_small), "Sentido / λ", Paragraph(html.escape(f"{m.sentido} / {m.lambda_nm} nm"), st_small)],
+            ["Pulso / Alcance / IOR", Paragraph(html.escape(f"{m.pulso_ns:.0f} ns / {m.alcance_km:.1f} km / {m.ior}"), st_small), "Long / Pérd / ORL", Paragraph(html.escape(f"{m.longitud_km:.3f} km / {m.perdida_tramo_dB:.3f} dB / {f'{m.orl_dB:.2f} dB' if m.orl_dB is not None else 'N/D'}"), st_small)],
+            ["Cierre de Pérdidas", Paragraph(html.escape(cierre_txt), st_small), "Medición", Paragraph("Incompleta" if resultado.medicion_incompleta else "Completa", st_small)],
         ]
         t_prop = Table(datos_prop, colWidths=[1.35 * inch, 2.55 * inch, 1.2 * inch, 2.5 * inch])
         t_prop.setStyle(TableStyle([
@@ -347,30 +385,29 @@ def exportar_reporte_pdf(
             r_idx = idx + 1
             sec = m.secciones[idx - 1] if (idx >= 1 and idx - 1 < len(m.secciones)) else None
             sec_est = sec.estado if sec else "—"
+            est_sec_st = st_cell_c_red if sec_est == "NO CUMPLE" else st_cell_c
+            est_ev_st = st_cell_c_red if ev.estado == "NO CUMPLE" else st_cell_c
             rows_s.append([
-                str(ev.n),
-                f"{sec.inicio_km:.2f}-{sec.fin_km:.2f}" if sec else "—",
-                f"{sec.longitud_km:.3f}" if sec else "—",
-                f"{sec.pendiente_dB_km:.3f}" if sec else "—",
-                sec_est[:12],
-                ev.tipo,
-                f"{ev.pos_km:.3f}",
-                f"{ev.perdida_dB:.3f}" if ev.perdida_dB is not None else "—",
-                f"{ev.reflectancia_dB:.1f}" if ev.reflectancia_dB is not None else "—",
-                ev.estado[:12],
-                ev.clausula or "—",
+                Paragraph(str(ev.n), st_cell_c),
+                Paragraph(f"{sec.inicio_km:.2f}-{sec.fin_km:.2f}" if sec else "—", st_cell_c),
+                Paragraph(f"{sec.longitud_km:.3f}" if sec else "—", st_cell_c),
+                Paragraph(f"<b>{sec.pendiente_dB_km:.3f}</b>" if (sec and sec_est == "NO CUMPLE") else (f"{sec.pendiente_dB_km:.3f}" if sec else "—"), est_sec_st),
+                Paragraph(f"<b>{html.escape(sec_est)}</b>" if sec_est == "NO CUMPLE" else html.escape(sec_est), est_sec_st),
+                Paragraph(html.escape(ev.tipo), st_cell_c),
+                Paragraph(f"{ev.pos_km:.3f}", st_cell_c),
+                Paragraph(f"<b>{ev.perdida_dB:.3f}</b>" if (ev.perdida_dB is not None and ev.estado == "NO CUMPLE") else (f"{ev.perdida_dB:.3f}" if ev.perdida_dB is not None else "—"), est_ev_st),
+                Paragraph(f"<b>{ev.reflectancia_dB:.1f}</b>" if (ev.reflectancia_dB is not None and ev.estado == "NO CUMPLE") else (f"{ev.reflectancia_dB:.1f}" if ev.reflectancia_dB is not None else "—"), est_ev_st),
+                Paragraph(f"<b>{html.escape(ev.estado)}</b>" if ev.estado == "NO CUMPLE" else html.escape(ev.estado), est_ev_st),
+                _link_clausula(ev.clausula or "—", st_cell_c),
             ])
             if sec_est == "NO CUMPLE":
                 style_s.append(("BACKGROUND", (3, r_idx), (4, r_idx), colors.HexColor("#FFEBE9")))
-                style_s.append(("TEXTCOLOR", (3, r_idx), (4, r_idx), colors.HexColor("#CF222E")))
-                style_s.append(("FONTNAME", (3, r_idx), (4, r_idx), "Helvetica-Bold"))
             if ev.estado == "NO CUMPLE":
                 style_s.append(("BACKGROUND", (7, r_idx), (9, r_idx), colors.HexColor("#FFEBE9")))
-                style_s.append(("TEXTCOLOR", (7, r_idx), (9, r_idx), colors.HexColor("#CF222E")))
-                style_s.append(("FONTNAME", (7, r_idx), (9, r_idx), "Helvetica-Bold"))
+        style_s.append(("VALIGN", (0, 0), (-1, -1), "MIDDLE"))
         t_salto = Table(
             rows_s,
-            colWidths=[0.28 * inch, 0.92 * inch, 0.52 * inch, 0.52 * inch, 0.85 * inch, 0.68 * inch, 0.62 * inch, 0.52 * inch, 0.52 * inch, 0.92 * inch, 0.55 * inch],
+            colWidths=[0.28 * inch, 0.86 * inch, 0.50 * inch, 0.50 * inch, 0.96 * inch, 0.64 * inch, 0.58 * inch, 0.50 * inch, 0.50 * inch, 1.00 * inch, 0.62 * inch],
             repeatRows=1,
         )
         t_salto.setStyle(TableStyle(style_s))
@@ -385,15 +422,21 @@ def exportar_reporte_pdf(
             ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
             ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
             ("FONTSIZE", (0, 0), (-1, -1), 7.2),
-            ("PADDING", (0, 0), (-1, -1), 3),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("PADDING", (0, 0), (-1, -1), 3.5),
         ]
         for idx_c, c in enumerate(resultado.criterios, start=1):
-            rows_c.append([c.criterio, c.clausula, c.valor, c.umbral, c.resultado])
-            if c.resultado == "NO CUMPLE":
+            es_fail = c.resultado == "NO CUMPLE"
+            rows_c.append([
+                Paragraph(html.escape(c.criterio), st_cell_l),
+                _link_clausula(c.clausula, st_cell_c),
+                Paragraph(html.escape(c.valor), st_cell_l),
+                Paragraph(html.escape(c.umbral), st_cell_l),
+                Paragraph(f"<b>{html.escape(c.resultado)}</b>" if es_fail else html.escape(c.resultado), st_cell_c_red if es_fail else st_cell_c),
+            ])
+            if es_fail:
                 style_c.append(("BACKGROUND", (4, idx_c), (4, idx_c), colors.HexColor("#FFEBE9")))
-                style_c.append(("TEXTCOLOR", (4, idx_c), (4, idx_c), colors.HexColor("#CF222E")))
-                style_c.append(("FONTNAME", (4, idx_c), (4, idx_c), "Helvetica-Bold"))
-        t_crit = Table(rows_c, colWidths=[1.65 * inch, 0.55 * inch, 2.35 * inch, 1.85 * inch, 1.15 * inch], repeatRows=1)
+        t_crit = Table(rows_c, colWidths=[1.55 * inch, 0.62 * inch, 2.38 * inch, 1.85 * inch, 1.15 * inch], repeatRows=1)
         t_crit.setStyle(TableStyle(style_c))
         elems.append(t_crit)
 
@@ -404,13 +447,14 @@ def exportar_reporte_pdf(
             rows_fr = [["Elemento", "Posición", "Valor", "Cláus.", "Estado", "Observación"]]
             for row in fr:
                 rows_fr.append([
-                    row[0], row[1],
+                    Paragraph(html.escape(row[0]), st_small),
+                    Paragraph(html.escape(row[1]), st_small),
                     Paragraph(f"<b>{html.escape(row[2])}</b>", st_red),
-                    row[3],
-                    Paragraph(f"<b>{html.escape(row[4])}</b>", st_red),
+                    _link_clausula(row[3], st_cell_c),
+                    Paragraph(f"<b>{html.escape(row[4])}</b>", st_cell_c_red),
                     Paragraph(html.escape(row[5]), st_small),
                 ])
-            t_fr = Table(rows_fr, colWidths=[1.15 * inch, 0.85 * inch, 1.05 * inch, 0.5 * inch, 0.85 * inch, 3.15 * inch], repeatRows=1)
+            t_fr = Table(rows_fr, colWidths=[1.10 * inch, 0.95 * inch, 0.95 * inch, 0.58 * inch, 0.92 * inch, 3.05 * inch], repeatRows=1)
             t_fr.setStyle(TableStyle([
                 ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#D0D7DE")),
                 ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#CF222E")),
@@ -453,12 +497,29 @@ def exportar_reporte_pdf(
         # 6. Observaciones numeradas
         elems.append(Paragraph("6. Observaciones Automáticas Numeradas", st_h2))
         for idx_o, o in enumerate(resultado.observaciones, start=1):
+            for tok in [p.strip() for p in (o.clausula or "").split(",") if p.strip() and p.strip() != "—"]:
+                if tok not in clausulas_citadas:
+                    clausulas_citadas.append(tok)
             elems.append(
                 Paragraph(
                     f"<b>{idx_o}. [{html.escape(o.codigo)} · Cláus. {html.escape(o.clausula)}]</b> {html.escape(o.texto)}",
                     st_obs,
                 )
             )
+
+        # 7. Referencia de cláusulas (destinos de los hipervínculos internos)
+        if clausulas_citadas:
+            elems.append(Paragraph("7. Referencia de Cláusulas Normativas", st_h2))
+            for tok in clausulas_citadas:
+                ancla = _ancla_claus(tok)
+                tit_cl, det_cl = explicar_clausula(tok)
+                det_html = html.escape(det_cl).replace("\n", "<br/>")
+                elems.append(
+                    Paragraph(
+                        f'<a name="{ancla}"/><b>{html.escape(tit_cl)}</b><br/>{det_html}',
+                        st_obs,
+                    )
+                )
 
         doc.build(elems)
     finally:

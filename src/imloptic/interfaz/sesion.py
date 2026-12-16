@@ -25,6 +25,7 @@ class Traza:
     opciones: dict = field(default_factory=dict)
     par: int | None = None
     resultado: ResultadoEvaluacion | None = None
+    nombre_reporte: str = ""
 
     @property
     def titulo(self):
@@ -106,13 +107,16 @@ class Sesion:
     def evaluar(self, t, cfg):
         m = deepcopy(t.base)
         validar_extraccion(m, float(cfg["tolerancia_cierre_dB"]))
-        return evaluar_medicion(
+        res = evaluar_medicion(
             m,
             cfg,
             self.catalogo,
             es_bidireccional=self.asociada(t) is not None,
             **t.opciones,
         )
+        if t.nombre_reporte:
+            res.nombre_reporte_sugerido = t.nombre_reporte
+        return res
 
     def recalcular(self, cfg=None):
         # Se publican los cambios juntos para evitar mezclar criterios distintos.

@@ -393,21 +393,6 @@ def _pagina_bloque(b: dict) -> QWidget:
         vp.addWidget(lp)
     lay.addWidget(caja_p)
 
-    # Frase lista para explicar en la sustentación
-    caja_e = QFrame()
-    caja_e.setObjectName("tarjeta")
-    ve = QVBoxLayout(caja_e)
-    ve.setContentsMargins(12, 9, 12, 9)
-    ve.setSpacing(4)
-    le_tit = QLabel("CÓMO EXPLICARLO EN LA PRESENTACIÓN")
-    le_tit.setObjectName("tarjeta_etq")
-    le_txt = QLabel(b["explicacion"])
-    le_txt.setWordWrap(True)
-    le_txt.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-    ve.addWidget(le_tit)
-    ve.addWidget(le_txt)
-    lay.addWidget(caja_e)
-
     lay.addStretch()
     scroll.setWidget(cont)
     return scroll

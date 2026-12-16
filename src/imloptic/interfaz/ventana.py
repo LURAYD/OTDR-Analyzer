@@ -39,7 +39,8 @@ class Ventana(QMainWindow):
         self.oscuro = True
         self.fuente_familia = FUENTE_ACTUAL
         self.fuente_tamano = TAMANO_ACTUAL
-        self.recomendaciones_activas = True
+        self.recomendaciones_activas = False
+        self._inspector_auto = False
         self.ventanas = self.bidir = None
         self.resumen_rec = None
 
@@ -85,7 +86,7 @@ class Ventana(QMainWindow):
 
         self.inspector = Inspector(self.cambio, self.umbrales)
 
-        # Paneles acoplables (docks): Recomendaciones a la derecha, Inspector oculto por defecto
+        # Paneles acoplables (docks): ambos paneles derechos ocultos por defecto hasta elegirlos en Paneles
         self.paneles = []
         self.dock_explorador = self.acoplar("Explorador de trazas", explorador_widget, Qt.LeftDockWidgetArea)
         self.dock_recomendaciones = self.acoplar(
@@ -93,8 +94,13 @@ class Ventana(QMainWindow):
         )
         self.dock_inspector = self.acoplar("Inspector de propiedades", self.inspector, Qt.RightDockWidgetArea)
         self.tabifyDockWidget(self.dock_recomendaciones, self.dock_inspector)
+        self.dock_recomendaciones.hide()
         self.dock_inspector.hide()
-        self.dock_recomendaciones.raise_()
+        self.vistas.panel_rec.sincronizar_interruptor(False)
+        self.dock_recomendaciones.toggleViewAction().triggered.connect(self.establecer_recomendaciones)
+        self.dock_inspector.toggleViewAction().triggered.connect(
+            lambda _checked=False: setattr(self, "_inspector_auto", False)
+        )
         self.dock_consola = self.acoplar("Consola de auditoría", self.vistas.consola, Qt.BottomDockWidgetArea)
 
         # Encabezado de marca (todas las opciones de archivo y herramientas viven dentro de sus menús)
@@ -158,7 +164,7 @@ class Ventana(QMainWindow):
 
         self.act_recomendaciones = QAction("Recomendaciones de mejora", self)
         self.act_recomendaciones.setCheckable(True)
-        self.act_recomendaciones.setChecked(True)
+        self.act_recomendaciones.setChecked(False)
         self.act_recomendaciones.setShortcut("Ctrl+Shift+R")
         self.act_recomendaciones.toggled.connect(self.establecer_recomendaciones)
         self.menu_herramientas.addAction(self.act_recomendaciones)
@@ -293,6 +299,8 @@ class Ventana(QMainWindow):
         self.resizeDocks([self.dock_consola], [190], Qt.Vertical)
 
     def mostrar_todos_paneles(self):
+        self._inspector_auto = False
+        self.establecer_recomendaciones(True)
         for dock in self.paneles:
             dock.show()
         self.vistas.mostrar_todas_pestanas()
@@ -302,6 +310,7 @@ class Ventana(QMainWindow):
         self.restoreState(self.inicial)
         self.vistas.mostrar_todas_pestanas()
         self.establecer_bidireccional(False)
+        self._inspector_auto = False
         self.dock_inspector.hide()
         self.dock_explorador.show()
         self.dock_consola.show()
@@ -398,6 +407,7 @@ class Ventana(QMainWindow):
             self.dock_recomendaciones.raise_()
 
     def enfocar_inspector(self):
+        self._inspector_auto = False
         self.dock_inspector.show()
         self.dock_inspector.raise_()
 
@@ -714,11 +724,27 @@ class Ventana(QMainWindow):
             if not t:
                 self.ventanas = self.bidir = None
                 self.resumen_rec = None
+                if self._inspector_auto:
+                    self._inspector_auto = False
+                    self.dock_inspector.hide()
                 self.inspector.limpiar()
                 self.vistas.limpiar()
                 return
             self.inspector.mostrar(t, self.sesion.cfg)
             self.inspector.setEnabled(not self.carga)
+            es_especial = bool(t.resultado.es_referencial or t.resultado.medicion.formato == "veex")
+            if es_especial:
+                if self.dock_inspector.isHidden():
+                    self._inspector_auto = True
+                    self.dock_inspector.show()
+                    self.dock_inspector.raise_()
+                    self.registrar(
+                        f"Medición referencial ({t.resultado.medicion.lambda_nm} nm · "
+                        f"{t.resultado.medicion.formato.upper()}): Inspector de propiedades abierto automáticamente."
+                    )
+            elif self._inspector_auto:
+                self._inspector_auto = False
+                self.dock_inspector.hide()
             self.ventanas = self.bidir = None
             try:
                 self.ventanas, self.bidir = self.sesion.comparar()

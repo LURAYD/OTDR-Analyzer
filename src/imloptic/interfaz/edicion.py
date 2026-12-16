@@ -26,10 +26,21 @@ PARAMETROS = {
 }
 
 
-def numero(valor, minimo=0, decimales=4):
-    w = QDoubleSpinBox()
+class _SpinSeguro(QDoubleSpinBox):
+    """Evita cambiar valores accidentalmente al hacer scroll con la rueda del ratón."""
+
+    def wheelEvent(self, evento):
+        if self.hasFocus():
+            super().wheelEvent(evento)
+        else:
+            evento.ignore()
+
+
+def numero(valor, minimo=0, decimales=4, maximo=1000000):
+    w = _SpinSeguro()
+    w.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     w.setDecimals(decimales)
-    w.setRange(minimo, 1000000)
+    w.setRange(minimo, maximo)
     w.setSingleStep(10 ** -min(decimales, 2))
     w.setKeyboardTracking(False)
     w.setValue(valor)
@@ -48,24 +59,44 @@ class Inspector(QScrollArea):
         f.addRow(titulo("PARÁMETROS DE EVALUACIÓN"))
         self.con = QComboBox()
         self.con.addItems(["SC/APC", "FC/UPC", "FC/SPC"])
+        self.con.setToolTip("Tipo de conector del enlace: define el límite de reflectancia (SC/APC ≤ -55 dB, FC/UPC ≤ -40 dB, FC/SPC ≤ -35 dB).")
         f.addRow("Conector", self.con)
         self.onda = QSpinBox()
         self.onda.setRange(1, 9999)
         self.onda.setKeyboardTracking(False)
+        self.onda.setToolTip("Longitud de onda de prueba en nanómetros (1310 nm = 2.ª ventana, 1550 nm = 3.ª ventana).")
         f.addRow("λ (nm)", self.onda)
         self.ior = numero(1.467, 1, 7)
         self.ior.setMaximum(3)
+        self.ior.setToolTip("IOR (Índice de Refracción de Grupo): propiedad del vidrio usada por el OTDR para convertir tiempo en kilómetros.")
         f.addRow("IOR", self.ior)
+        ayudas_param = {
+            "pendiente_usuario_dB_km": "Pendiente máxima de atenuación (dB/km) declarada por el fabricante. Déjelo en 'Sin definir' para usar la Norma.",
+            "bobina_lanzamiento_m": "Longitud de la bobina de lanzamiento al inicio (Norma pide ≥ 1000 m para poder evaluar el conector de origen).",
+            "bobina_recepcion_m": "Longitud de la bobina de recepción al final (necesaria para evaluar el conector del extremo).",
+            "pmd_ps_raiz_km": "PMD (Dispersión por Modo de Polarización, ps/√km): ensanchamiento del pulso por imperfecciones de la fibra (límite ≤ 0.5).",
+            "factor_helicoidal_pct": "Factor helicoidal (%): porcentaje extra de fibra enrollada dentro del cable respecto a la distancia física.",
+        }
         self.param = {}
+        rangos_param = {
+            "pendiente_usuario_dB_km": (-0.01, 2.0, 0.01),
+            "bobina_lanzamiento_m": (0.0, 20000.0, 100.0),
+            "bobina_recepcion_m": (0.0, 20000.0, 100.0),
+            "pmd_ps_raiz_km": (-0.01, 10.0, 0.05),
+            "factor_helicoidal_pct": (0.0, 10.0, 0.1),
+        }
         for nombre, etiqueta in PARAMETROS.items():
             opcional = nombre.startswith(("pendiente", "pmd"))
-            w = numero(-1 if opcional else 0, -1 if opcional else 0)
+            vmin, vmax, paso = rangos_param[nombre]
+            w = numero(vmin if opcional else 0.0, vmin, 4, vmax)
+            w.setSingleStep(paso)
             if opcional:
                 w.setSpecialValueText("Sin definir")
-                w.setSingleStep(1)
+            w.setToolTip(ayudas_param.get(nombre, ""))
             self.param[nombre] = w
             f.addRow(etiqueta, w)
         self.uni = QCheckBox("Unidireccional autorizada")
+        self.uni.setToolTip("Marque esta casilla solo si el proyecto autorizó oficialmente medir desde un solo extremo (quita el aviso 'preliminar').")
         f.addRow(self.uni)
         f.addRow(boton("Editar umbrales JSON…", editar))
         f.addRow(titulo("IDENTIFICACIÓN   /   ANEXO I"))
@@ -76,6 +107,11 @@ class Inspector(QScrollArea):
             f.addRow(nombre.capitalize(), w)
             self.campos[nombre] = w
             w.editingFinished.connect(cambio)
+        self.nombre_rep = QLineEdit()
+        self.nombre_rep.setPlaceholderText("Automático (Anexo I)")
+        self.nombre_rep.setToolTip("Nombre personalizado con el que se guardará el PDF, Excel, HTML o Mapa al exportar.")
+        f.addRow("Nombre archivo", self.nombre_rep)
+        self.nombre_rep.editingFinished.connect(cambio)
         self.con.currentIndexChanged.connect(cambio)
         self.uni.toggled.connect(cambio)
         for w in [self.onda, self.ior, *self.param.values()]:
@@ -86,6 +122,7 @@ class Inspector(QScrollArea):
         self.setEnabled(False)
         for w in self.campos.values():
             w.clear()
+        self.nombre_rep.clear()
 
     def mostrar(self, t, cfg):
         self.setEnabled(True)
@@ -100,13 +137,18 @@ class Inspector(QScrollArea):
         for nombre, w in self.campos.items():
             w.setText(getattr(t.base, nombre) or "")
             w.setCursorPosition(0)
+        self.nombre_rep.setText(t.nombre_reporte or "")
+        if t.resultado and t.resultado.nombre_reporte_sugerido:
+            self.nombre_rep.setPlaceholderText(t.resultado.nombre_reporte_sugerido)
+        self.nombre_rep.setCursorPosition(0)
 
     def aplicar(self, t):
         t.base.lambda_nm = self.onda.value()
         t.base.ior = self.ior.value()
         for nombre, w in self.campos.items():
             setattr(t.base, nombre, w.text().strip())
-        t.opciones = {k: w.value() if w.value() >= 0 else None for k, w in self.param.items()}
+        t.nombre_reporte = self.nombre_rep.text().strip()
+        t.opciones = {k: w.value() if w.value() > w.minimum() or not k.startswith(("pendiente", "pmd")) else None for k, w in self.param.items()}
         t.opciones.update(tipo_conector=self.con.currentText(), unidir_autorizada=self.uni.isChecked())
 
 

@@ -45,7 +45,7 @@ def tema(oscuro, fuente=None, tamano=None):
             f"font-size:{sz_marca}pt;font-weight:900;padding:3px 10px;"
             "border-radius:4px;letter-spacing:0.4px;"
         )
-        colores = ("#39d98a", "#ffb747", "#ff4d4f", "#492226")
+        colores = ("#39d98a", "#ffb747", "#ff5a5f", "#2b2124")
     else:
         fondo, panel_c, panel_exp, borde, texto, acento, seleccion, borde_acento, btn_bg, tarjeta_bg, titulo_dock, tab_inact = (
             "#ffffff", "#e9ebef", "#eef0f3", "#c8cdd6", "#111827", "#111827", "#d9dde5", "#4b5563", "#e2e5eb",
@@ -56,7 +56,7 @@ def tema(oscuro, fuente=None, tamano=None):
             f"font-size:{sz_marca}pt;font-weight:900;padding:3px 8px;"
             "letter-spacing:0.4px;"
         )
-        colores = ("#0f7a44", "#9a5b00", "#b91c1c", "#fee2e2")
+        colores = ("#0f7a44", "#9a5b00", "#b91c1c", "#fff1f2")
 
     paleta = QPalette()
     for rol, color in {
@@ -251,10 +251,14 @@ class Tabla(QTableWidget):
                 else:
                     item.setTextAlignment(Qt.AlignLeft | Qt.AlignVCenter)
                 color = color_estado(texto) if len(texto) < 55 else None
-                if i in fallos or color == colores[2]:
+                if i in fallos:
                     item.setBackground(QColor(colores[3]))
-                    color = colores[2]
-                if color:
+                if color == colores[2]:
+                    f_crit = item.font()
+                    f_crit.setBold(True)
+                    item.setFont(f_crit)
+                    item.setForeground(QColor(colores[2]))
+                elif color:
                     item.setForeground(QColor(color))
                 self.setItem(i, j, item)
         self.resizeColumnsToContents()
@@ -269,10 +273,11 @@ class Tabla(QTableWidget):
                 if cab == "Cláusula":
                     ancho = 96
                 else:
-                    ancho = max(ancho, 220)
+                    ancho = min(max(ancho, 180), 260)
                 self.setColumnWidth(j, ancho)
             else:
                 self.setColumnWidth(j, min(ancho, 220))
         if self.wordWrap():
             self.resizeRowsToContents()
         self.verticalScrollBar().setValue(scroll)
+        self.horizontalScrollBar().setValue(0)

@@ -1,34 +1,106 @@
 """Presentación de los resultados, recomendaciones y auditoría de la traza activa."""
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QPlainTextEdit,
-    QSizePolicy, QSplitter, QStackedWidget, QTabWidget, QVBoxLayout, QWidget,
+    QAbstractItemView, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QMessageBox,
+    QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter, QStackedWidget,
+    QTabWidget, QVBoxLayout, QWidget,
 )
 
+from imloptic.clausulas import explicar_clausula
 from .componentes import Tabla, boton, color_estado, panel, titulo
 from .edicion import Manual
 from .graficas import Mapa, Perfil
 
 
+class TarjetaRecomendacion(QFrame):
+    """Tarjeta desplegable compacta para una recomendación técnica."""
+
+    def __init__(self, rec):
+        super().__init__()
+        self.setObjectName("tarjeta")
+        self.rec = rec
+        self._abierta = False
+
+        pos = f"{rec.pos_km:.3f} km" if rec.pos_km is not None else "Global"
+        ahorro = f" · ~{rec.ahorro_estimado_dB:.2f} dB" if rec.ahorro_estimado_dB else ""
+        self._titulo_base = f"[{rec.prioridad}]  {rec.elemento} ({pos}{ahorro})"
+
+        self.btn_cab = QPushButton(f"▸  {self._titulo_base}")
+        self.btn_cab.setCheckable(True)
+        self.btn_cab.setStyleSheet("QPushButton {text-align:left;font-weight:700;border:0;padding:5px 6px;}")
+        c_prio = color_estado(rec.prioridad)
+        if c_prio:
+            self.btn_cab.setStyleSheet(
+                f"QPushButton {{text-align:left;font-weight:700;border:0;border-left:3px solid {c_prio};"
+                "padding:5px 7px;}}"
+            )
+        self.btn_cab.toggled.connect(self.establecer_abierta)
+
+        self.cuerpo = QWidget()
+        vc = QVBoxLayout(self.cuerpo)
+        vc.setContentsMargins(10, 2, 8, 7)
+        vc.setSpacing(4)
+        lbl_p = QLabel(f"<b>Problema:</b> {rec.problema}")
+        lbl_p.setWordWrap(True)
+        lbl_a = QLabel(f"<b>Acción:</b> {rec.accion}")
+        lbl_a.setWordWrap(True)
+        btn_cl = boton(f"Cláusula {rec.clausula} (ver norma)", self._ver_clausula)
+        btn_cl.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        vc.addWidget(lbl_p)
+        vc.addWidget(lbl_a)
+        vc.addWidget(btn_cl)
+        self.cuerpo.setVisible(False)
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(2, 2, 2, 2)
+        lay.setSpacing(0)
+        lay.addWidget(self.btn_cab)
+        lay.addWidget(self.cuerpo)
+
+    def _ver_clausula(self):
+        tit, det = explicar_clausula(self.rec.clausula)
+        QMessageBox.information(self, tit, det)
+
+    def establecer_abierta(self, abierta):
+        self._abierta = bool(abierta)
+        bloqueado = self.btn_cab.blockSignals(True)
+        self.btn_cab.setChecked(self._abierta)
+        self.btn_cab.blockSignals(bloqueado)
+        self.btn_cab.setText(f"{'▾' if self._abierta else '▸'}  {self._titulo_base}")
+        self.cuerpo.setVisible(self._abierta)
+
+
 class PanelRecomendaciones(QWidget):
-    """Panel acoplable con recomendaciones técnicas accionables y botón encendido/apagado."""
+    """Panel acoplable con tarjetas desplegables de recomendaciones y botón encendido/apagado."""
 
     def __init__(self, al_cambiar_estado):
         super().__init__()
         self._al_cambiar_estado = al_cambiar_estado
+        self.tarjetas: list[TarjetaRecomendacion] = []
+        self._todo_abierto = False
+
         self.chk_activo = QCheckBox("Recomendaciones activas")
-        self.chk_activo.setChecked(True)
+        self.chk_activo.setChecked(False)
         self.chk_activo.toggled.connect(self._on_toggle)
+        self.btn_expandir = boton("Expandir todo", self.alternar_todo)
+        self.btn_expandir.setEnabled(False)
         self.resumen = titulo("Cargue una medición para analizar recomendaciones de mejora.")
-        self.tabla = Tabla("Prioridad|Cláusula|Recomendación")
-        self.tabla.setToolTip("Doble clic en cualquier fila para ver el detalle completo")
+
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.cont = QWidget()
+        self.cont_lay = QVBoxLayout(self.cont)
+        self.cont_lay.setContentsMargins(4, 4, 4, 4)
+        self.cont_lay.setSpacing(5)
+        self.cont_lay.addStretch()
+        self.scroll.setWidget(self.cont)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 3, 4, 3)
         layout.setSpacing(4)
-        layout.addWidget(self.chk_activo)
+        layout.addWidget(panel(self.chk_activo, None, self.btn_expandir, horizontal=True))
         layout.addWidget(self.resumen)
-        layout.addWidget(self.tabla)
+        layout.addWidget(self.scroll, 1)
 
     def _on_toggle(self, estado):
         if self._al_cambiar_estado:
@@ -39,37 +111,51 @@ class PanelRecomendaciones(QWidget):
         self.chk_activo.setChecked(activas)
         self.chk_activo.blockSignals(bloqueado)
 
+    def _vaciar_tarjetas(self):
+        self.tarjetas.clear()
+        self._todo_abierto = False
+        self.btn_expandir.setText("Expandir todo")
+        self.btn_expandir.setEnabled(False)
+        while self.cont_lay.count():
+            item = self.cont_lay.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+        self.cont_lay.addStretch()
+
+    def alternar_todo(self):
+        self._todo_abierto = not self._todo_abierto
+        for card in self.tarjetas:
+            card.establecer_abierta(self._todo_abierto)
+        self.btn_expandir.setText("Contraer todo" if self._todo_abierto else "Expandir todo")
+
     def limpiar(self, activas=True):
         self.sincronizar_interruptor(activas)
-        self.tabla.llenar([])
+        self._vaciar_tarjetas()
         if activas:
             self.resumen.setText("Cargue una medición para analizar recomendaciones de mejora.")
         else:
-            self.resumen.setText("Recomendaciones apagadas · Actívelas aquí o desde el menú Herramientas.")
+            self.resumen.setText("Recomendaciones apagadas · Actívelas aquí o desde el menú Paneles.")
 
     def mostrar(self, resumen_rec, activas=True):
         self.sincronizar_interruptor(activas)
+        self._vaciar_tarjetas()
         if not activas or resumen_rec is None:
-            self.tabla.llenar([])
             self.resumen.setText(
-                "Recomendaciones apagadas · Actívelas aquí o desde el menú Herramientas."
+                "Recomendaciones apagadas · Actívelas aquí o desde el menú Paneles."
                 if not activas
                 else "Sin datos de recomendaciones."
             )
             return None
         self.resumen.setText(resumen_rec.resumen_ejecutivo)
-        filas = []
-        criticas = set()
-        for idx, r in enumerate(resumen_rec.recomendaciones):
-            pos = f"{r.pos_km:.3f} km" if r.pos_km is not None else "Global"
-            ahorro = f" · Mejora ~{r.ahorro_estimado_dB:.2f} dB" if r.ahorro_estimado_dB else ""
-            detalle = (
-                f"{r.elemento} ({pos}{ahorro}) — Problema: {r.problema} · Acción: {r.accion}"
-            )
-            filas.append((r.prioridad, r.clausula, detalle))
-            if r.prioridad == "CRÍTICA":
-                criticas.add(idx)
-        self.tabla.llenar(filas, criticas)
+        if self.cont_lay.count():
+            self.cont_lay.takeAt(self.cont_lay.count() - 1)
+        for r in resumen_rec.recomendaciones:
+            card = TarjetaRecomendacion(r)
+            self.tarjetas.append(card)
+            self.cont_lay.addWidget(card)
+        self.cont_lay.addStretch()
+        self.btn_expandir.setEnabled(bool(self.tarjetas))
         return resumen_rec
 
 
@@ -111,17 +197,18 @@ class Vistas(QStackedWidget):
         lay_tarjetas = QHBoxLayout(barra_tarjetas)
         lay_tarjetas.setContentsMargins(0, 2, 0, 2)
         lay_tarjetas.setSpacing(6)
-        for clave, etq in (
-            ("formato", "FORMATO"),
-            ("lambda", "VENTANA (λ)"),
-            ("longitud", "LONGITUD"),
-            ("perdida", "PÉRDIDA TOTAL"),
-            ("cierre", "CIERRE"),
-            ("empalmes", "EMPALMES"),
-            ("media_emp", "MEDIA EMP."),
+        for clave, etq, ayuda in (
+            ("formato", "FORMATO", "Fabricante y formato de reporte detectado automáticamente."),
+            ("lambda", "VENTANA (λ)", "Longitud de onda de prueba: 1310 nm (2.ª ventana) o 1550 nm (3.ª ventana)."),
+            ("longitud", "LONGITUD", "Distancia óptica total medida del enlace en kilómetros."),
+            ("perdida", "PÉRDIDA TOTAL", "Atenuación acumulada de extremo a extremo del tramo (dB)."),
+            ("cierre", "CIERRE (≤ 0.02 dB)", "Validación matemática: suma de secciones + eventos frente al total del PDF."),
+            ("empalmes", "EMPALMES (≤ 0.10 dB)", "Cantidad total de empalmes y cuántos superan el límite individual de 0.10 dB (Cláus. 7.2)."),
+            ("media_emp", "MEDIA EMP. (≤ 0.08 dB)", "Promedio de pérdida de los empalmes de fusión frente al límite de 0.08 dB (Cláus. 7.2)."),
         ):
             card = QFrame()
             card.setObjectName("tarjeta")
+            card.setToolTip(ayuda)
             vlay = QVBoxLayout(card)
             vlay.setContentsMargins(9, 5, 9, 5)
             vlay.setSpacing(1)
@@ -156,11 +243,33 @@ class Vistas(QStackedWidget):
         self.sec = Tabla("Inicio km|Fin km|Long. km|Pérd. dB|dB/km|Estado|Cláusula")
         self.ev = Tabla("Nº|Tipo|Pos. km|Pérd. dB|Refl. dB|Estado|Cláusula|Observación")
         self.ev.setToolTip("Doble clic en cualquier fila para ver toda la información del evento")
+        self.filtro_ev = QComboBox()
+        self.filtro_ev.addItems([
+            "Todos los eventos",
+            "Solo fallas (NO CUMPLE)",
+            "Empalmes",
+            "Conectores",
+            "Ganancias",
+            "No concluyentes",
+            "Conformes (CUMPLE)",
+        ])
+        self.filtro_ev.setToolTip("Filtra qué eventos ver en la tabla sin modificar la medición")
+        self.filtro_ev.currentIndexChanged.connect(self.aplicar_filtro_eventos)
+        self.lbl_filtro_ev = QLabel("")
+        self.lbl_filtro_ev.setObjectName("submarca")
+        self._eventos_actuales = []
         divisor = QSplitter(Qt.Vertical)
         divisor.addWidget(panel(titulo("SECCIONES"), self.sec))
         divisor.addWidget(
             panel(
-                titulo("EVENTOS   /   Doble clic en una fila para ver toda la información · Seleccione el tipo para reclasificar"),
+                panel(
+                    titulo("EVENTOS   /   Doble clic para ver detalle"),
+                    None,
+                    QLabel("Filtrar:"),
+                    self.filtro_ev,
+                    self.lbl_filtro_ev,
+                    horizontal=True,
+                ),
                 self.ev,
             )
         )
@@ -331,6 +440,8 @@ class Vistas(QStackedWidget):
             l_val.setStyleSheet("")
         self.btn_calculos.setEnabled(False)
         self.banner_rec.setVisible(False)
+        self._eventos_actuales = []
+        self.lbl_filtro_ev.clear()
         self.sec.llenar([])
         self.ev.llenar([])
         self.obs.llenar([])
@@ -402,6 +513,7 @@ class Vistas(QStackedWidget):
             (s.inicio_km, s.fin_km, s.longitud_km, s.perdida_dB, s.pendiente_dB_km, s.estado, s.clausula)
             for s in m.secciones
         )
+        self._eventos_actuales = list(m.eventos)
         self.ev.llenar(
             (
                 e.n,
@@ -424,6 +536,7 @@ class Vistas(QStackedWidget):
                 combo.setToolTip(f"Original · {ev.tipo_original}")
                 combo.textActivated.connect(lambda tipo, fila=i: self.ventana.reclasificar(fila, tipo))
                 self.ev.setCellWidget(i, 1, combo)
+        self.aplicar_filtro_eventos()
 
         obs = list(res.observaciones)
         for comparacion in (ventanas, bidir):
@@ -479,6 +592,30 @@ class Vistas(QStackedWidget):
         )
         self.actualizar_lote()
         self.graficar()
+
+    def aplicar_filtro_eventos(self):
+        filtro = self.filtro_ev.currentText()
+        visibles = 0
+        total = len(self._eventos_actuales)
+        for i, ev in enumerate(self._eventos_actuales):
+            if filtro == "Solo fallas (NO CUMPLE)":
+                mostrar = ev.estado == "NO CUMPLE"
+            elif filtro == "Empalmes":
+                mostrar = ev.tipo == "empalme"
+            elif filtro == "Conectores":
+                mostrar = ev.tipo in ("conector", "inicio")
+            elif filtro == "Ganancias":
+                mostrar = ev.tipo == "ganancia"
+            elif filtro == "No concluyentes":
+                mostrar = ev.estado == "NO CONCLUYENTE"
+            elif filtro == "Conformes (CUMPLE)":
+                mostrar = ev.estado == "CUMPLE"
+            else:
+                mostrar = True
+            self.ev.setRowHidden(i, not mostrar)
+            if mostrar:
+                visibles += 1
+        self.lbl_filtro_ev.setText(f"{visibles}/{total}" if total else "")
 
     def actualizar_lote(self):
         sesion = self.ventana.sesion
