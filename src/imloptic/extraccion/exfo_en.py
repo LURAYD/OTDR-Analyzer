@@ -35,9 +35,17 @@ def extraer_exfo_en(ruta: str, reader: PdfReader | None = None) -> list[Medicion
     paginas = [limpiar_texto(p.extract_text() or "") for p in reader.pages]
     texto_completo = "\n".join(paginas)
 
-    m_hw = re.search(r"Hardware\s*:\s*([^\n]+)", texto_completo)
-    equipo = m_hw.group(1).strip() if m_hw else "EXFO AXS-100 (EN)"
-    m_sn = re.search(r"Serial number\s*:\s*([^\n]+)", texto_completo)
+    m_hw = re.search(
+        r"Hardware[ \t]*:[ \t]*([^\n]*?)(?=[ \t]+Helix factor[ \t]*:|$)",
+        texto_completo,
+        re.MULTILINE,
+    )
+    equipo = (m_hw.group(1).strip() if m_hw else "") or "EXFO AXS-100 (EN)"
+    m_sn = re.search(
+        r"Serial number[ \t]*:[ \t]*([^\n]*?)(?=[ \t]+Splice loss threshold[ \t]*:|$)",
+        texto_completo,
+        re.MULTILINE,
+    )
     serie = m_sn.group(1).strip() if m_sn else ""
 
     m_fecha = re.search(r"Test date\s*:\s*([^\n]+?)\s+File\s*:", texto_completo)
@@ -49,9 +57,13 @@ def extraer_exfo_en(ruta: str, reader: PdfReader | None = None) -> list[Medicion
         if a <= 12 and b <= 12 and a != b:
             fecha_ambigua = True
 
-    m_fibra = re.search(r"Fiber ID\s*:\s*([^\n]+?)(?:\s+Cable ID|$)", texto_completo)
+    m_fibra = re.search(
+        r"Fiber ID[ \t]*:[ \t]*([^\n]*?)(?=[ \t]+Cable ID[ \t]*:|$)",
+        texto_completo,
+        re.MULTILINE,
+    )
     fibra = m_fibra.group(1).strip() if m_fibra else ""
-    m_cable = re.search(r"Cable ID\s*:\s*([^\n]+)", texto_completo)
+    m_cable = re.search(r"Cable ID[ \t]*:[ \t]*([^\n]*)", texto_completo)
     cable = m_cable.group(1).strip() if m_cable else ""
 
     m_lam = re.search(r"Wavelength\s*:\s*(\d+)\s*nm", texto_completo)

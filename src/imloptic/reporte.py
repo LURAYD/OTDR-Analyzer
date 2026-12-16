@@ -13,7 +13,11 @@ from imloptic.modelo import (
     ResultadoEvaluacion,
     ResultadoVentanas,
 )
-from imloptic.unifilar import generar_unifilar_png, generar_unifilar_svg_texto
+from imloptic.unifilar import (
+    generar_perfil_optico_png,
+    generar_unifilar_png,
+    generar_unifilar_svg_texto,
+)
 
 
 def _hash_auditoria(resultado: ResultadoEvaluacion) -> str:
@@ -273,7 +277,7 @@ def exportar_reporte_pdf(
     from reportlab.lib.pagesizes import letter
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import inch
-    from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    from reportlab.platypus import Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
     import re
     from imloptic.clausulas import explicar_clausula
 
@@ -282,9 +286,12 @@ def exportar_reporte_pdf(
 
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf:
         tmp_png = tf.name
+    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf_perf:
+        tmp_perfil_png = tf_perf.name
 
     try:
         generar_unifilar_png(resultado, tmp_png, tema_oscuro=False)
+        generar_perfil_optico_png(resultado, tmp_perfil_png, tema_oscuro=False)
 
         doc = SimpleDocTemplate(
             ruta_pdf,
@@ -526,10 +533,23 @@ def exportar_reporte_pdf(
                     )
                 )
 
+        # Perfil Óptico al final del certificado
+        num_sec_perfil = 8 if clausulas_citadas else 7
+        img_perfil = Image(tmp_perfil_png, width=7.5 * inch, height=3.1 * inch, kind="proportional")
+        elems.append(Spacer(1, 6))
+        elems.append(
+            KeepTogether([
+                Paragraph(f"{num_sec_perfil}. Perfil Óptico del Enlace", st_h2),
+                img_perfil,
+            ])
+        )
+
         doc.build(elems)
     finally:
         if os.path.exists(tmp_png):
             os.remove(tmp_png)
+        if os.path.exists(tmp_perfil_png):
+            os.remove(tmp_perfil_png)
 
     return os.path.abspath(ruta_pdf)
 

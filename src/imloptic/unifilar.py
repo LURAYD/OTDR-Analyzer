@@ -682,3 +682,100 @@ def generar_unifilar_png(
     fig.savefig(ruta_png, dpi=160, facecolor=bg, bbox_inches="tight", pad_inches=0.12)
     plt.close(fig)
     return os.path.abspath(ruta_png)
+
+
+def generar_perfil_optico_png(
+    resultado: ResultadoEvaluacion,
+    ruta_png: str,
+    tema_oscuro: bool = False,
+) -> str:
+    """
+    Genera una captura en PNG de alta resolución del Perfil Óptico del enlace
+    (curva real SOR o perfil de pérdida acumulada por secciones) con marcas de eventos.
+    """
+    med = resultado.medicion
+    os.makedirs(os.path.dirname(os.path.abspath(ruta_png)), exist_ok=True)
+
+    bg = "#18191c" if tema_oscuro else "#ffffff"
+    fg = "#e6edf3" if tema_oscuro else "#1f2328"
+    sub_fg = "#9aa4b2" if tema_oscuro else "#57606a"
+    grid_c = "#363a42" if tema_oscuro else "#d0d7de"
+
+    es_real = len(med.curva_km) > 0 and len(med.curva_km) == len(med.curva_dB)
+    if es_real:
+        x, y = list(med.curva_km), list(med.curva_dB)
+    else:
+        x, y = [], []
+        total = 0.0
+        for i, ev in enumerate(med.eventos):
+            if i and i <= len(med.secciones):
+                sec = med.secciones[i - 1]
+                total += (
+                    sec.perdida_por_niveles_dB
+                    if (med.viavi_modo_columna == "pendiente" and sec.perdida_por_niveles_dB is not None)
+                    else sec.perdida_dB
+                )
+            x.append(ev.pos_km)
+            y.append(total)
+            if 0 < i < len(med.eventos) - 1:
+                total += ev.perdida_dB or 0.0
+                x.append(ev.pos_km)
+                y.append(total)
+
+    fig, ax = plt.subplots(figsize=(11.0, 4.0), dpi=160)
+    fig.patch.set_facecolor(bg)
+    ax.set_facecolor(bg)
+
+    if x and y:
+        ax.plot(x, y, color="#e5e7eb" if tema_oscuro else "#0B3D91", linewidth=2.0, zorder=3, label="Curva SOR" if es_real else "Pérdida acumulada")
+        y_min, y_max = min(y), max(y)
+        rango_y = max(y_max - y_min, 0.5)
+        ax.set_ylim(y_min - 0.08 * rango_y, y_max + 0.14 * rango_y)
+    else:
+        y_max = 1.0
+
+    for ev in med.eventos:
+        c_ev = COLOR_ESTADO.get(ev.estado, "#8b949e")
+        ax.axvline(ev.pos_km, color=c_ev, linestyle="--", linewidth=0.85, alpha=0.82, zorder=2)
+
+    ax.grid(True, color=grid_c, linestyle=":", linewidth=0.7, alpha=0.75, zorder=1)
+    ax.set_xlabel("Distancia (km)", color=fg, fontsize=8.5, fontweight="bold")
+    ax.set_ylabel("Nivel SOR (dB)" if es_real else "Pérdida acumulada (dB)", color=fg, fontsize=8.5, fontweight="bold")
+    ax.tick_params(colors=fg, labelsize=8.0)
+    for spine in ax.spines.values():
+        spine.set_color(grid_c)
+
+    nombre_arc = med.archivo_origen or med.equipo or "Enlace OTDR"
+    if len(nombre_arc) > 58:
+        nombre_arc = nombre_arc[:57].rstrip() + "…"
+    modo_perfil = "Curva SOR" if es_real else "Perfil calculado por secciones"
+    ax.set_title(
+        f"IMLOptic · Perfil Óptico  |  {nombre_arc}  ({med.lambda_nm} nm · L={med.longitud_km:.3f} km · {modo_perfil})",
+        color=fg,
+        fontsize=9.2,
+        fontweight="bold",
+        loc="left",
+        pad=10,
+    )
+
+    parches = [
+        mpatches.Patch(color="#0B3D91" if not tema_oscuro else "#e5e7eb", label=modo_perfil),
+        mpatches.Patch(color="#2ea043", label="Evento Cumple"),
+        mpatches.Patch(color="#f85149", label="Evento No Cumple"),
+        mpatches.Patch(color="#db6d28", label="No Concluyente (Ganancia)"),
+        mpatches.Patch(color="#9aa4b2", label="Informativo / No Evaluable"),
+    ]
+    ax.legend(
+        handles=parches,
+        loc="lower center",
+        bbox_to_anchor=(0.5, -0.24),
+        ncol=5,
+        frameon=False,
+        fontsize=7.4,
+        labelcolor=fg,
+    )
+
+    plt.tight_layout()
+    fig.savefig(ruta_png, dpi=160, facecolor=bg, bbox_inches="tight", pad_inches=0.12)
+    plt.close(fig)
+    return os.path.abspath(ruta_png)
