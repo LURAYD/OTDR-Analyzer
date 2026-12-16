@@ -138,9 +138,9 @@ def _parsear_pagina_viavi(pagina, texto_p1: str, ruta: str) -> Medicion | None:
     for idx_f, f in enumerate(filas):
         txt_f = " ".join(t["text"] for t in f)
         if "Láser nm" in txt_f and idx_f > 0:
-            # En pypdf y crece hacia abajo en VIAVI: la fila de datos está justo antes (idx_f - 1) o después
-            # Revisamos fila anterior y siguiente buscando lambda_nm
-            for cand in (filas[idx_f - 1], filas[idx_f + 1] if idx_f + 1 < len(filas) else []):
+            # Revisamos filas cercanas buscando lambda_nm (el nombre de archivo puede partirse en 2 líneas)
+            candidatas = [filas[idx_f + d] for d in (-1, 1, 2, 3) if 0 <= idx_f + d < len(filas)]
+            for cand in candidatas:
                 cand_txt = " ".join(t["text"] for t in cand)
                 if str(lambda_nm) in cand_txt:
                     # Buscar números y dirección

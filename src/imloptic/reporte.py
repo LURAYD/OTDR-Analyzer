@@ -297,13 +297,19 @@ def exportar_reporte_pdf(
         styles = getSampleStyleSheet()
         st_title = ParagraphStyle("T", parent=styles["Heading1"], fontSize=14, textColor=colors.HexColor("#0B3D91"), spaceAfter=4)
         st_h2 = ParagraphStyle("H2", parent=styles["Heading2"], fontSize=10.5, textColor=colors.HexColor("#0B3D91"), spaceBefore=10, spaceAfter=4)
-        st_small = ParagraphStyle("Sm", parent=styles["Normal"], fontSize=7.3, leading=9.2, alignment=TA_LEFT)
-        st_cell_c = ParagraphStyle("CellC", parent=st_small, fontSize=6.8, leading=8.5, alignment=TA_CENTER)
+        st_small = ParagraphStyle("Sm", parent=styles["Normal"], fontSize=7.3, leading=9.2, alignment=TA_LEFT, splitLongWords=1)
+        st_lbl = ParagraphStyle("Lbl", parent=st_small, fontName="Helvetica-Bold")
+        st_hdr_c = ParagraphStyle("HdrC", parent=st_small, fontName="Helvetica-Bold", fontSize=6.9, leading=8.5, textColor=colors.white, alignment=TA_CENTER)
+        st_hdr_l = ParagraphStyle("HdrL", parent=st_hdr_c, alignment=TA_LEFT)
+        st_cell_c = ParagraphStyle("CellC", parent=st_small, fontSize=6.8, leading=8.5, alignment=TA_CENTER, splitLongWords=1)
         st_cell_c_red = ParagraphStyle("CellCRed", parent=st_cell_c, textColor=colors.HexColor("#CF222E"))
-        st_cell_l = ParagraphStyle("CellL", parent=st_small, fontSize=7.1, leading=9.0, alignment=TA_LEFT)
+        st_cell_l = ParagraphStyle("CellL", parent=st_small, fontSize=7.1, leading=9.0, alignment=TA_LEFT, splitLongWords=1)
         st_cell_l_red = ParagraphStyle("CellLRed", parent=st_cell_l, textColor=colors.HexColor("#CF222E"))
-        st_red = ParagraphStyle("Red", parent=st_small, textColor=colors.HexColor("#CF222E"))
-        st_obs = ParagraphStyle("Obs", parent=styles["Normal"], fontSize=8.0, leading=10.5, spaceAfter=2)
+        st_red = ParagraphStyle("Red", parent=st_small, textColor=colors.HexColor("#CF222E"), splitLongWords=1)
+        st_obs = ParagraphStyle("Obs", parent=styles["Normal"], fontSize=8.0, leading=10.5, spaceAfter=2, splitLongWords=1)
+
+        def _hdr(cols: list[str], estilo=st_hdr_c) -> list[Paragraph]:
+            return [Paragraph(html.escape(c), estilo) for c in cols]
 
         clausulas_citadas: list[str] = []
 
@@ -345,11 +351,11 @@ def exportar_reporte_pdf(
         elems.append(Paragraph("1. Propiedades de la Medida", st_h2))
         cierre_txt = m.validacion_cierre.detalle if m.validacion_cierre else "N/D"
         datos_prop = [
-            ["Equipo / Serie", Paragraph(html.escape(f"{m.equipo} / {m.serie or '—'}"), st_small), "Formato", Paragraph(html.escape(m.formato), st_small)],
-            ["Origen / Extremo", Paragraph(html.escape(f"{m.origen or '—'} / {m.extremo or '—'}"), st_small), "Fibra / Cable", Paragraph(html.escape(f"{m.fibra or '—'} / {m.cable or '—'}"), st_small)],
-            ["Fecha / Calibración", Paragraph(html.escape(f"{m.fecha or '—'} / {m.calibracion or 'N/D'}"), st_small), "Sentido / λ", Paragraph(html.escape(f"{m.sentido} / {m.lambda_nm} nm"), st_small)],
-            ["Pulso / Alcance / IOR", Paragraph(html.escape(f"{m.pulso_ns:.0f} ns / {m.alcance_km:.1f} km / {m.ior}"), st_small), "Long / Pérd / ORL", Paragraph(html.escape(f"{m.longitud_km:.3f} km / {m.perdida_tramo_dB:.3f} dB / {f'{m.orl_dB:.2f} dB' if m.orl_dB is not None else 'N/D'}"), st_small)],
-            ["Cierre de Pérdidas", Paragraph(html.escape(cierre_txt), st_small), "Medición", Paragraph("Incompleta" if resultado.medicion_incompleta else "Completa", st_small)],
+            [Paragraph("Equipo / Serie", st_lbl), Paragraph(html.escape(f"{m.equipo} / {m.serie or '—'}"), st_small), Paragraph("Formato", st_lbl), Paragraph(html.escape(m.formato), st_small)],
+            [Paragraph("Origen / Extremo", st_lbl), Paragraph(html.escape(f"{m.origen or '—'} / {m.extremo or '—'}"), st_small), Paragraph("Fibra / Cable", st_lbl), Paragraph(html.escape(f"{m.fibra or '—'} / {m.cable or '—'}"), st_small)],
+            [Paragraph("Fecha / Calibración", st_lbl), Paragraph(html.escape(f"{m.fecha or '—'} / {m.calibracion or 'N/D'}"), st_small), Paragraph("Sentido / λ", st_lbl), Paragraph(html.escape(f"{m.sentido} / {m.lambda_nm} nm"), st_small)],
+            [Paragraph("Pulso / Alcance / IOR", st_lbl), Paragraph(html.escape(f"{m.pulso_ns:.0f} ns / {m.alcance_km:.1f} km / {m.ior}"), st_small), Paragraph("Long / Pérd / ORL", st_lbl), Paragraph(html.escape(f"{m.longitud_km:.3f} km / {m.perdida_tramo_dB:.3f} dB / {f'{m.orl_dB:.2f} dB' if m.orl_dB is not None else 'N/D'}"), st_small)],
+            [Paragraph("Cierre de Pérdidas", st_lbl), Paragraph(html.escape(cierre_txt), st_small), Paragraph("Medición", st_lbl), Paragraph("Incompleta" if resultado.medicion_incompleta else "Completa", st_small)],
         ]
         t_prop = Table(datos_prop, colWidths=[1.35 * inch, 2.55 * inch, 1.2 * inch, 2.5 * inch])
         t_prop.setStyle(TableStyle([
@@ -371,7 +377,7 @@ def exportar_reporte_pdf(
 
         # 3. Salto por salto
         elems.append(Paragraph("3. Análisis Salto por Salto", st_h2))
-        rows_s = [["#", "Tramo (km)", "Long", "dB/km", "Est. Sec", "Evento", "Pos (km)", "Pérd", "Refl", "Est. Ev", "Cláus"]]
+        rows_s = [_hdr(["#", "Tramo (km)", "Long", "dB/km", "Est. Sec", "Evento", "Pos (km)", "Pérd", "Refl", "Est. Ev", "Cláus"], st_hdr_c)]
         style_s = [
             ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#D0D7DE")),
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0B3D91")),
@@ -415,7 +421,7 @@ def exportar_reporte_pdf(
 
         # 4. Resumen criterios
         elems.append(Paragraph("4. Resumen de Criterios del Enlace", st_h2))
-        rows_c = [["Criterio", "Cláus.", "Valor", "Umbral", "Resultado"]]
+        rows_c = [_hdr(["Criterio", "Cláus.", "Valor", "Umbral", "Resultado"], st_hdr_l)]
         style_c = [
             ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#D0D7DE")),
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0B3D91")),
@@ -444,7 +450,7 @@ def exportar_reporte_pdf(
         elems.append(Paragraph("5. Valores Fuera de Rango (Apartado 11)", st_h2))
         fr = _filas_fuera_de_rango(resultado)
         if fr:
-            rows_fr = [["Elemento", "Posición", "Valor", "Cláus.", "Estado", "Observación"]]
+            rows_fr = [_hdr(["Elemento", "Posición", "Valor", "Cláus.", "Estado", "Observación"], st_hdr_l)]
             for row in fr:
                 rows_fr.append([
                     Paragraph(html.escape(row[0]), st_small),
@@ -472,24 +478,23 @@ def exportar_reporte_pdf(
         # Tabla 1310 vs 1550 si aplica
         if res_ventanas and res_ventanas.pares:
             elems.append(Paragraph(f"Comparación 1310 nm vs 1550 nm (Cláusula 7.2 · Tol. {res_ventanas.tolerancia_m:.1f} m)", st_h2))
-            rows_v = [["Pos 1310", "P 1310", "Pos 1550", "P 1550", "Dif", "Radio Marcuse", "Diagnóstico"]]
+            rows_v = [_hdr(["Pos 1310", "P 1310", "Pos 1550", "P 1550", "Dif", "Radio Marcuse", "Diagnóstico"], st_hdr_c)]
             for p in res_ventanas.pares:
+                st_dif = st_cell_c_red if p.es_no_conforme else st_cell_c
                 rows_v.append([
-                    "" if p.pos_1310_km is None else f"{p.pos_1310_km:.3f}",
-                    "" if p.perdida_1310_dB is None else f"{p.perdida_1310_dB:.3f}",
-                    "" if p.pos_1550_km is None else f"{p.pos_1550_km:.3f}",
-                    "" if p.perdida_1550_dB is None else f"{p.perdida_1550_dB:.3f}",
-                    "" if p.diferencia_dB is None else f"{p.diferencia_dB:+.3f}",
-                    p.radio_estimado_mm or "—",
+                    Paragraph("—" if p.pos_1310_km is None else f"{p.pos_1310_km:.3f}", st_cell_c),
+                    Paragraph("—" if p.perdida_1310_dB is None else f"{p.perdida_1310_dB:.3f}", st_cell_c),
+                    Paragraph("—" if p.pos_1550_km is None else f"{p.pos_1550_km:.3f}", st_cell_c),
+                    Paragraph("—" if p.perdida_1550_dB is None else f"{p.perdida_1550_dB:.3f}", st_cell_c),
+                    Paragraph("—" if p.diferencia_dB is None else f"{p.diferencia_dB:+.3f}", st_dif),
+                    Paragraph(html.escape(p.radio_estimado_mm or "—"), st_cell_c),
                     Paragraph(html.escape(p.diagnostico), st_red if p.es_no_conforme else st_small),
                 ])
-            t_v = Table(rows_v, colWidths=[0.65 * inch, 0.55 * inch, 0.65 * inch, 0.55 * inch, 0.55 * inch, 1.4 * inch, 3.2 * inch], repeatRows=1)
+            t_v = Table(rows_v, colWidths=[0.62 * inch, 0.54 * inch, 0.62 * inch, 0.54 * inch, 0.54 * inch, 1.44 * inch, 3.25 * inch], repeatRows=1)
             t_v.setStyle(TableStyle([
                 ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#D0D7DE")),
                 ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0B3D91")),
-                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                ("FONTSIZE", (0, 0), (-1, -1), 6.8),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                 ("PADDING", (0, 0), (-1, -1), 2.5),
             ]))
             elems.append(t_v)
