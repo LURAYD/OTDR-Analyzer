@@ -294,26 +294,40 @@ def generar_unifilar_svg_texto(
     color_ver = "#2ea043" if resultado.veredicto_base == "EN BUENAS CONDICIONES" else "#f85149"
     modo_txt = "Escala proporcional (km)" if escala_proporcional else "Vista LinkMap uniforme"
     orl_txt = f" · ORL {med.orl_dB:.1f} dB" if med.orl_dB is not None else ""
-    titulo_izq = html.escape(med.archivo_origen or med.equipo or "Enlace OTDR")
-    subtitulo = html.escape(
+    veredicto_txt = html.escape(resultado.veredicto)
+    badge_w = max(210.0, len(resultado.veredicto) * 8.2 + 34.0)
+    # Garantizar ancho mínimo y zona de exclusión para que título y subtítulo nunca choquen con el badge
+    ancho = max(ancho, badge_w + 560.0)
+    disp_izq = max(260.0, ancho - badge_w - 64.0)
+    max_ch_tit = max(18, int((disp_izq - 220.0) / 8.2))
+    nombre_raw = med.archivo_origen or med.equipo or "Enlace OTDR"
+    if len(nombre_raw) > max_ch_tit:
+        nombre_raw = nombre_raw[: max_ch_tit - 1].rstrip() + "…"
+    titulo_izq = html.escape(nombre_raw)
+    sub_raw = (
         f"{med.lambda_nm} nm  ·  Pulso {med.pulso_ns:.0f} ns  ·  L = {med.longitud_km:.4f} km  ·  "
         f"Pérdida = {med.perdida_tramo_dB:.3f} dB  ·  {resultado.empalmes_total} empalmes{orl_txt}  ·  {modo_txt}"
     )
-    veredicto_txt = html.escape(resultado.veredicto)
-    badge_w = max(210.0, len(resultado.veredicto) * 9.0 + 36.0)
+    max_ch_sub = max(24, int(disp_izq / 6.0))
+    if len(sub_raw) > max_ch_sub:
+        sub_raw = sub_raw[: max_ch_sub - 1].rstrip() + "…"
+    subtitulo = html.escape(sub_raw)
 
     fuente_svg = html.escape(f"{fuente}, Arial, sans-serif")
     partes: list[str] = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {ancho:.1f} {alto:.1f}" '
         f'width="{ancho:.0f}" height="{alto:.0f}" font-family="{fuente_svg}">',
+        f'  <defs><clipPath id="clip_hdr_izq"><rect x="30" y="0" width="{disp_izq:.1f}" height="{y_header_h:.1f}"/></clipPath></defs>',
         f'  <rect x="0" y="0" width="{ancho:.1f}" height="{alto:.1f}" fill="{bg}"/>',
         # Encabezado
         f'  <rect x="0" y="0" width="{ancho:.1f}" height="{y_header_h:.1f}" fill="{panel_bg}"/>',
         f'  <line x1="0" y1="{y_header_h:.1f}" x2="{ancho:.1f}" y2="{y_header_h:.1f}" stroke="{border}" stroke-width="1.2"/>',
         f'  <rect x="20" y="16" width="5" height="42" rx="2.5" fill="{color_ver}"/>',
-        f'  <text x="34" y="34" font-size="14.5" font-weight="700" fill="{fg}">'
+        f'  <g clip-path="url(#clip_hdr_izq)">',
+        f'    <text x="34" y="34" font-size="14.5" font-weight="700" fill="{fg}">'
         f'<tspan font-weight="900">IMLOptic</tspan> · Mapa Unifilar Óptico  —  {titulo_izq}</text>',
-        f'  <text x="34" y="55" font-size="10.5" fill="{sub_fg}">{subtitulo}</text>',
+        f'    <text x="34" y="55" font-size="10.5" fill="{sub_fg}">{subtitulo}</text>',
+        f'  </g>',
         f'  <rect x="{ancho - badge_w - 20:.1f}" y="20" width="{badge_w:.1f}" height="32" rx="6" fill="{color_ver}"/>',
         f'  <text x="{ancho - badge_w / 2.0 - 20:.1f}" y="40" text-anchor="middle" font-size="10.5" font-weight="700" fill="#ffffff">{veredicto_txt}</text>',
     ]
@@ -535,8 +549,8 @@ def generar_unifilar_png(
     sub_fg = "#8b949e" if tema_oscuro else "#57606a"
 
     n_ev = max(len(eventos), 2)
-    ancho = max(11.0, min(22.0, 1.15 * n_ev))
-    fig, ax = plt.subplots(figsize=(ancho, 4.4), dpi=160)
+    ancho = max(12.5, min(22.0, 1.18 * n_ev))
+    fig, ax = plt.subplots(figsize=(ancho, 4.9), dpi=160)
     fig.patch.set_facecolor(bg)
     ax.set_facecolor(bg)
 
@@ -598,23 +612,48 @@ def generar_unifilar_png(
         )
 
     color_ver = "#2ea043" if resultado.veredicto_base == "EN BUENAS CONDICIONES" else "#f85149"
-    titulo_str = (
-        f"IMLOptic · Mapa Unifilar Óptico  |  {med.archivo_origen or med.equipo}  "
-        f"({med.lambda_nm} nm · {med.pulso_ns:.0f} ns · L={med.longitud_km:.3f} km · "
-        f"Pérd={med.perdida_tramo_dB:.3f} dB)"
+    # Encabezado en dos niveles separados del badge de veredicto para impedir cualquier solapamiento
+    nombre_arc = med.archivo_origen or med.equipo or "Enlace OTDR"
+    max_arc = max(24, int(ancho * 4.2))
+    if len(nombre_arc) > max_arc:
+        nombre_arc = nombre_arc[: max_arc - 1].rstrip() + "…"
+    titulo_linea1 = f"IMLOptic · Mapa Unifilar Óptico  |  {nombre_arc}"
+    sub_linea2 = (
+        f"{med.lambda_nm} nm · Pulso {med.pulso_ns:.0f} ns · L = {med.longitud_km:.3f} km · "
+        f"Pérd = {med.perdida_tramo_dB:.3f} dB · {resultado.empalmes_total} empalmes"
     )
-    ax.set_title(titulo_str, color=fg, fontsize=10.0, fontweight="bold", pad=12, loc="left")
     ax.text(
-        0.995,
-        1.03,
+        0.0,
+        1.14,
+        titulo_linea1,
+        transform=ax.transAxes,
+        ha="left",
+        va="bottom",
+        fontsize=9.6,
+        fontweight="bold",
+        color=fg,
+    )
+    ax.text(
+        0.0,
+        1.05,
+        sub_linea2,
+        transform=ax.transAxes,
+        ha="left",
+        va="bottom",
+        fontsize=8.0,
+        color=sub_fg,
+    )
+    ax.text(
+        1.0,
+        1.12,
         resultado.veredicto,
         transform=ax.transAxes,
         ha="right",
         va="bottom",
-        fontsize=8.5,
+        fontsize=8.2,
         fontweight="bold",
         color="#ffffff",
-        bbox=dict(boxstyle="round,pad=0.3", facecolor=color_ver, edgecolor="none"),
+        bbox=dict(boxstyle="round,pad=0.32", facecolor=color_ver, edgecolor="none"),
     )
 
     parches = [
@@ -628,7 +667,7 @@ def generar_unifilar_png(
     ax.legend(
         handles=parches,
         loc="lower center",
-        bbox_to_anchor=(0.5, -0.14),
+        bbox_to_anchor=(0.5, -0.15),
         ncol=6,
         frameon=False,
         fontsize=7.3,
@@ -636,10 +675,10 @@ def generar_unifilar_png(
     )
 
     ax.set_xlim(-0.7, max(len(xs) - 0.3, 1.0))
-    ax.set_ylim(-1.05, 1.45)
+    ax.set_ylim(-1.10, 1.55)
     ax.axis("off")
 
-    plt.tight_layout()
-    fig.savefig(ruta_png, dpi=160, facecolor=bg, bbox_inches="tight")
+    fig.subplots_adjust(top=0.82, bottom=0.14, left=0.02, right=0.98)
+    fig.savefig(ruta_png, dpi=160, facecolor=bg, bbox_inches="tight", pad_inches=0.12)
     plt.close(fig)
     return os.path.abspath(ruta_png)

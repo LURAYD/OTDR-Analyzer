@@ -567,6 +567,49 @@ def evaluar_medicion(
                 catalogo.crear("OBS-C04", id=f"1..{num_repartidores}", val=f"{media_con:.3f}")
             )
 
+    refl_lim_resumen = float(con_cfg["reflectancia_max"].get(tipo_conector, -55.0))
+    partes_con = []
+    r_orig = med.eventos[0].reflectancia_dB if med.eventos else None
+    if origen_cumple is False:
+        partes_con.append(f"Origen {r_orig:.1f} dB (NO CUMPLE)" if r_orig is not None else "Origen (NO CUMPLE)")
+    elif origen_cumple is True:
+        partes_con.append(f"Origen {r_orig:.1f} dB (CUMPLE)" if r_orig is not None else "Origen (CUMPLE)")
+    else:
+        partes_con.append("Origen (no evaluable)")
+
+    r_ext = med.eventos[-1].reflectancia_dB if len(med.eventos) >= 2 else None
+    if extremo_cumple is False:
+        partes_con.append(f"Extremo {r_ext:.1f} dB (NO CUMPLE)" if r_ext is not None else "Extremo (NO CUMPLE)")
+    elif extremo_cumple is True:
+        partes_con.append(f"Extremo {r_ext:.1f} dB (CUMPLE)" if r_ext is not None else "Extremo (CUMPLE)")
+    else:
+        partes_con.append("Extremo (no evaluable)")
+
+    if con_interm_perdidas:
+        partes_con.append(f"{len(con_interm_perdidas)} intermedios ({con_interm_no_cumplen} no cumplen)")
+
+    if (
+        origen_cumple is False
+        or extremo_cumple is False
+        or con_interm_no_cumplen > 0
+        or not media_con_cumple
+    ):
+        res_con_73 = "NO CUMPLE"
+    elif origen_cumple is True or extremo_cumple is True or con_interm_perdidas:
+        res_con_73 = "CUMPLE"
+    else:
+        res_con_73 = "NO EVALUABLE"
+
+    criterios.append(
+        CriterioResumen(
+            criterio="7.3 Conectores (origen / extremo)",
+            clausula="7.3",
+            valor=" · ".join(partes_con),
+            umbral=f"Refl. <= {refl_lim_resumen:.1f} dB ({tipo_conector}) · Pérd. <= {con_cfg['max_individual']:.2f} dB",
+            resultado=res_con_73,
+        )
+    )
+
     pmd_cumple = True
     if pmd_ps_raiz_km is not None and pmd_ps_raiz_km > cfg["pmd_max_ps_raiz_km"]:
         pmd_cumple = False
@@ -588,6 +631,29 @@ def evaluar_medicion(
                 clausula="8.1.5",
                 valor=f"{med.pulso_ns:.0f} ns para {med.longitud_km:.1f} km",
                 umbral=f"<= {pulso_max:.0f} ns",
+                resultado="INFORMATIVO",
+            )
+        )
+
+    if (
+        not medicion_incompleta
+        and med.alcance_km > 0
+        and med.longitud_km > 0
+        and med.alcance_km < 2.0 * med.longitud_km - 1e-6
+    ):
+        doble_l = 2.0 * med.longitud_km
+        txt_alc = (
+            f"Alcance configurado de {med.alcance_km:.1f} km para un enlace de {med.longitud_km:.1f} km: "
+            f"inferior al doble del trayecto ({doble_l:.1f} km) recomendado en 8.1.5 para observar el ruido tras el extremo."
+        )
+        obs_globales.append(Observacion(codigo="OBS-L02B", clausula="8.1.5", texto=txt_alc, severidad="INFORMATIVO"))
+        hallazgos.append(HallazgoIntegridad("ALCANCE-CORTO", "Alcance inferior a 2·L (8.1.5)", txt_alc, "8.1.5"))
+        criterios.append(
+            CriterioResumen(
+                criterio="8.1.5 Alcance ≥ 2·L (complementario)",
+                clausula="8.1.5",
+                valor=f"{med.alcance_km:.1f} km para {med.longitud_km:.1f} km",
+                umbral=f">= {doble_l:.1f} km (2·L)",
                 resultado="INFORMATIVO",
             )
         )
