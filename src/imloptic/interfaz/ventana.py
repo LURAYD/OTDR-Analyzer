@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 from imloptic.recomendaciones import generar_recomendaciones
 
+from .calculos import DialogoCalculos
 from .componentes import (
     FUENTES_DISPONIBLES, FUENTE_ACTUAL, TAMANO_ACTUAL,
     boton, color_estado, panel, tema, titulo,
@@ -47,6 +48,8 @@ class Ventana(QMainWindow):
 
         # Explorador de trazas con selección múltiple, elipsis a la derecha (inicio siempre a la izquierda) y eliminación directa
         self.arbol = QTreeWidget()
+        self.arbol.setObjectName("explorador")
+        self.arbol.setAlternatingRowColors(True)
         self.arbol.setHeaderLabels(["Archivo / λ", "Cierre", "Dictamen"])
         self.arbol.setIndentation(13)
         self.arbol.setTextElideMode(Qt.TextElideMode.ElideRight)
@@ -78,6 +81,7 @@ class Ventana(QMainWindow):
             self.arbol,
             panel(self.btn_elim_arbol, self.btn_vaciar_arbol, horizontal=True),
         )
+        explorador_widget.setObjectName("panel_explorador")
 
         self.inspector = Inspector(self.cambio, self.umbrales)
 
@@ -140,6 +144,15 @@ class Ventana(QMainWindow):
 
         # --- Menú Herramientas (Tools) ---
         self.accion(self.menu_herramientas, "Recalcular evaluación", self.recalcular, "F5", en_barra=False)
+        self.act_calculos = self.accion(
+            self.menu_herramientas,
+            "Ver cálculos y fórmulas…",
+            self.mostrar_calculos,
+            "Ctrl+K",
+            en_barra=False,
+        )
+        self.exportadores.append(self.act_calculos)
+        self.act_calculos.setEnabled(False)
         self.accion(self.menu_herramientas, "Umbrales normativos (JSON)…", self.umbrales, en_barra=False)
         self.menu_herramientas.addSeparator()
 
@@ -395,10 +408,51 @@ class Ventana(QMainWindow):
         self.act_bidireccional.blockSignals(bloqueado)
         self.vistas.establecer_pestana("bidir", visible, enfocar=visible)
 
+    def mostrar_calculos(self):
+        t = self.sesion.activa
+        if not t or not t.resultado:
+            self.registrar("Abra una medición para ver los cálculos.")
+            return None
+        dlg = DialogoCalculos(
+            self,
+            t.resultado,
+            self.sesion.cfg,
+            res_ventanas=self.ventanas,
+            res_bidir=self.bidir,
+            tipo_conector=t.opciones.get("tipo_conector", "SC/APC"),
+        )
+        return dlg.exec()
+
+    def _filtrar_duplicados(self, rutas):
+        """Evita cargar dos veces un archivo con el mismo nombre."""
+        existentes = {Path(t.archivo).name.lower() for t in self.sesion.trazas}
+        nuevas = []
+        duplicados = []
+        vistos = set()
+        for r in rutas:
+            clave = Path(r).name.lower()
+            if clave in existentes or clave in vistos:
+                duplicados.append(Path(r).name)
+            else:
+                vistos.add(clave)
+                nuevas.append(r)
+        return nuevas, duplicados
+
     def abrir(self):
         rutas, _ = QFileDialog.getOpenFileNames(self, "Abrir mediciones", "", FILTRO)
         if rutas:
-            self.cargar(rutas)
+            nuevas, duplicados = self._filtrar_duplicados(rutas)
+            if duplicados:
+                self.registrar(f"Omitido(s) por nombre duplicado: {', '.join(duplicados)}")
+                if not nuevas:
+                    QMessageBox.information(
+                        self,
+                        "Archivo ya cargado",
+                        "No se volvió a subir porque ya existe en el explorador:\n• "
+                        + "\n• ".join(duplicados),
+                    )
+                    return
+            self.cargar(nuevas)
 
     def par(self):
         rutas = []
@@ -406,10 +460,18 @@ class Ventana(QMainWindow):
             ruta, _ = QFileDialog.getOpenFileName(self, f"Seleccionar traza {sentido}", "", FILTRO)
             if not ruta:
                 return
-            if ruta in rutas:
-                QMessageBox.warning(self, "Par inválido", "Seleccione dos archivos distintos.")
+            if Path(ruta).name.lower() in {Path(r).name.lower() for r in rutas}:
+                QMessageBox.warning(self, "Par inválido", "Seleccione dos archivos con distinto nombre.")
                 return
-            rutas.append(ruta)
+            nuevas, dup = self._filtrar_duplicados([ruta])
+            if dup:
+                QMessageBox.information(
+                    self,
+                    "Archivo ya cargado",
+                    f"«{dup[0]}» ya está cargado en la sesión. Elimínelo primero si desea reabrirlo como par A↔B.",
+                )
+                return
+            rutas.append(nuevas[0])
         self.cargar(rutas, "par")
 
     def carpeta(self):
@@ -419,7 +481,19 @@ class Ventana(QMainWindow):
                 str(p) for p in Path(ruta).iterdir() if p.is_file() and p.suffix.lower() in EXTENSIONES
             )
             if rutas:
-                self.cargar(rutas, "lote")
+                nuevas, duplicados = self._filtrar_duplicados(rutas)
+                if duplicados:
+                    self.registrar(
+                        f"{len(duplicados)} archivo(s) omitido(s) por nombre duplicado."
+                    )
+                if not nuevas:
+                    QMessageBox.information(
+                        self,
+                        "Sin archivos nuevos",
+                        "Todos los archivos de esa carpeta ya están cargados en la sesión.",
+                    )
+                    return
+                self.cargar(nuevas, "lote")
             else:
                 self.registrar("La carpeta no contiene archivos PDF, CSV o SOR.")
 

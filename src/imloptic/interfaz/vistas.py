@@ -1,7 +1,7 @@
 """Presentación de los resultados, recomendaciones y auditoría de la traza activa."""
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QLabel, QPlainTextEdit,
+    QAbstractItemView, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QPlainTextEdit,
     QSizePolicy, QSplitter, QStackedWidget, QTabWidget, QVBoxLayout, QWidget,
 )
 
@@ -21,7 +21,7 @@ class PanelRecomendaciones(QWidget):
         self.chk_activo.toggled.connect(self._on_toggle)
         self.resumen = titulo("Cargue una medición para analizar recomendaciones de mejora.")
         self.tabla = Tabla("Prioridad|Cláusula|Recomendación")
-        self.tabla.habilitar_ajuste_texto()
+        self.tabla.setToolTip("Doble clic en cualquier fila para ver el detalle completo")
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 3, 4, 3)
@@ -64,9 +64,7 @@ class PanelRecomendaciones(QWidget):
             pos = f"{r.pos_km:.3f} km" if r.pos_km is not None else "Global"
             ahorro = f" · Mejora ~{r.ahorro_estimado_dB:.2f} dB" if r.ahorro_estimado_dB else ""
             detalle = (
-                f"{r.elemento} ({pos}{ahorro})\n"
-                f"Problema: {r.problema}\n"
-                f"Acción: {r.accion}"
+                f"{r.elemento} ({pos}{ahorro}) — Problema: {r.problema} · Acción: {r.accion}"
             )
             filas.append((r.prioridad, r.clausula, detalle))
             if r.prioridad == "CRÍTICA":
@@ -107,7 +105,40 @@ class Vistas(QStackedWidget):
         self.veredicto = titulo("Abra un archivo OTDR o inicie una captura manual")
         self.datos = QLabel()
         self.datos.setObjectName("datos")
-        self.datos.setWordWrap(True)
+        self.datos.setVisible(False)
+        self.tarjetas = {}
+        barra_tarjetas = QWidget()
+        lay_tarjetas = QHBoxLayout(barra_tarjetas)
+        lay_tarjetas.setContentsMargins(0, 2, 0, 2)
+        lay_tarjetas.setSpacing(6)
+        for clave, etq in (
+            ("formato", "FORMATO"),
+            ("lambda", "VENTANA (λ)"),
+            ("longitud", "LONGITUD"),
+            ("perdida", "PÉRDIDA TOTAL"),
+            ("cierre", "CIERRE"),
+            ("empalmes", "EMPALMES"),
+            ("media_emp", "MEDIA EMP."),
+        ):
+            card = QFrame()
+            card.setObjectName("tarjeta")
+            vlay = QVBoxLayout(card)
+            vlay.setContentsMargins(9, 5, 9, 5)
+            vlay.setSpacing(1)
+            l_etq = QLabel(etq)
+            l_etq.setObjectName("tarjeta_etq")
+            l_val = QLabel("—")
+            l_val.setObjectName("tarjeta_val")
+            vlay.addWidget(l_etq)
+            vlay.addWidget(l_val)
+            lay_tarjetas.addWidget(card, 1)
+            self.tarjetas[clave] = l_val
+        self.btn_calculos = boton("Ver cálculos…", ventana.mostrar_calculos)
+        self.btn_calculos.setToolTip("Muestra fórmulas y cálculos paso a paso de esta traza (Ctrl+K)")
+        self.btn_calculos.setEnabled(False)
+        self.btn_calculos.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
+        lay_tarjetas.addWidget(self.btn_calculos)
+        self.barra_tarjetas = barra_tarjetas
         self.banner_rec_lbl = QLabel()
         self.banner_rec_lbl.setWordWrap(True)
         self.banner_rec_lbl.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
@@ -124,12 +155,17 @@ class Vistas(QStackedWidget):
         self.banner_rec.setVisible(False)
         self.sec = Tabla("Inicio km|Fin km|Long. km|Pérd. dB|dB/km|Estado|Cláusula")
         self.ev = Tabla("Nº|Tipo|Pos. km|Pérd. dB|Refl. dB|Estado|Cláusula|Observación")
-        self.ev.habilitar_ajuste_texto()
+        self.ev.setToolTip("Doble clic en cualquier fila para ver toda la información del evento")
         divisor = QSplitter(Qt.Vertical)
         divisor.addWidget(panel(titulo("SECCIONES"), self.sec))
-        divisor.addWidget(panel(titulo("EVENTOS   /   Seleccione el tipo para reclasificar"), self.ev))
+        divisor.addWidget(
+            panel(
+                titulo("EVENTOS   /   Doble clic en una fila para ver toda la información · Seleccione el tipo para reclasificar"),
+                self.ev,
+            )
+        )
         divisor.setSizes([180, 260])
-        self.pag_salto = panel(self.veredicto, self.datos, self.banner_rec, divisor)
+        self.pag_salto = panel(self.veredicto, self.barra_tarjetas, self.banner_rec, divisor)
 
         # 2. Mapa Unifilar vectorial y 3. Perfil Óptico
         self.mapa = Mapa(al_registrar=ventana.registrar)
@@ -190,7 +226,7 @@ class Vistas(QStackedWidget):
         self.obs = Tabla("Nº|Código|Cláusula|Pos. km|Observación")
         self.integridad = Tabla("Código|Hallazgo|Cláusula|Detalle")
         for tabla in (self.obs, self.integridad):
-            tabla.habilitar_ajuste_texto()
+            tabla.setToolTip("Doble clic en cualquier fila para ver el detalle completo")
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log.setMaximumBlockCount(5000)
@@ -290,6 +326,10 @@ class Vistas(QStackedWidget):
         self.veredicto.setText("Abra un archivo OTDR o inicie una captura manual")
         self.veredicto.setStyleSheet("")
         self.datos.clear()
+        for l_val in self.tarjetas.values():
+            l_val.setText("—")
+            l_val.setStyleSheet("")
+        self.btn_calculos.setEnabled(False)
         self.banner_rec.setVisible(False)
         self.sec.llenar([])
         self.ev.llenar([])
@@ -326,6 +366,29 @@ class Vistas(QStackedWidget):
             f"   /   {m.perdida_tramo_dB:.3f} dB   /   Cierre {cierre}   /   {res.empalmes_total} empalmes"
         )
         self.datos.setToolTip(t.titulo)
+        media_txt = f"{res.media_empalmes_dB:.3f} dB" if res.media_empalmes_dB is not None else "—"
+        valores_tarjetas = {
+            "formato": m.formato.upper(),
+            "lambda": f"{m.lambda_nm} nm",
+            "longitud": f"{m.longitud_km:.3f} km",
+            "perdida": f"{m.perdida_tramo_dB:.3f} dB",
+            "cierre": cierre,
+            "empalmes": f"{res.empalmes_total} ({res.empalmes_sobre_010} > 0.10)",
+            "media_emp": media_txt,
+        }
+        for k, val in valores_tarjetas.items():
+            lbl = self.tarjetas[k]
+            lbl.setText(val)
+            lbl.setStyleSheet("")
+            lbl.setToolTip(m.validacion_cierre.detalle if k == "cierre" else t.titulo)
+        c_cierre = color_estado(cierre)
+        if c_cierre:
+            self.tarjetas["cierre"].setStyleSheet(f"color:{c_cierre};")
+        if res.media_empalmes_dB is not None:
+            c_med = color_estado("NO CUMPLE" if res.media_empalmes_dB > 0.08 else "CUMPLE")
+            if c_med:
+                self.tarjetas["media_emp"].setStyleSheet(f"color:{c_med};")
+        self.btn_calculos.setEnabled(True)
 
         # Banner resumido de recomendaciones (solo visible cuando está encendido)
         if self.ventana.recomendaciones_activas and resumen_rec is not None:
@@ -361,7 +424,6 @@ class Vistas(QStackedWidget):
                 combo.setToolTip(f"Original · {ev.tipo_original}")
                 combo.textActivated.connect(lambda tipo, fila=i: self.ventana.reclasificar(fila, tipo))
                 self.ev.setCellWidget(i, 1, combo)
-        self.ev.resizeRowsToContents()
 
         obs = list(res.observaciones)
         for comparacion in (ventanas, bidir):

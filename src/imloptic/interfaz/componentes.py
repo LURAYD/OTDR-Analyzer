@@ -36,8 +36,9 @@ def tema(oscuro, fuente=None, tamano=None):
     sz_datos = max(sz, 9)
 
     if oscuro:
-        fondo, panel_c, borde, texto, acento, seleccion, borde_acento, btn_bg = (
-            "#18191c", "#222428", "#363a42", "#eceef2", "#f2f4f7", "#343840", "#8c939f", "#2c3037"
+        fondo, panel_c, panel_exp, borde, texto, acento, seleccion, borde_acento, btn_bg, tarjeta_bg, titulo_dock, tab_inact = (
+            "#18191c", "#212328", "#1f2228", "#363a42", "#eceef2", "#f2f4f7", "#343840", "#8c939f", "#2c3037",
+            "#24272e", "#282b33", "#23262d"
         )
         marca_css = (
             f"background:#f2f4f7;color:#000000;font-family:'{f_esc}';"
@@ -46,8 +47,9 @@ def tema(oscuro, fuente=None, tamano=None):
         )
         colores = ("#39d98a", "#ffb747", "#ff4d4f", "#492226")
     else:
-        fondo, panel_c, borde, texto, acento, seleccion, borde_acento, btn_bg = (
-            "#ffffff", "#f3f4f6", "#d1d5db", "#111827", "#111827", "#e5e7eb", "#4b5563", "#e8eaee"
+        fondo, panel_c, panel_exp, borde, texto, acento, seleccion, borde_acento, btn_bg, tarjeta_bg, titulo_dock, tab_inact = (
+            "#ffffff", "#e9ebef", "#eef0f3", "#c8cdd6", "#111827", "#111827", "#d9dde5", "#4b5563", "#e2e5eb",
+            "#f1f3f6", "#dfe2e8", "#e4e7ec"
         )
         marca_css = (
             f"background:transparent;color:#000000;font-family:'{f_esc}';"
@@ -79,12 +81,25 @@ def tema(oscuro, fuente=None, tamano=None):
     app.setPalette(paleta)
     app.setStyleSheet(f"""
     QWidget {{font-family:'{f_esc}';font-size:{sz}pt;}}
+    QMainWindow, QDialog {{background:{panel_c};}}
     QMainWindow::separator, QSplitter::handle {{background:{borde};width:3px;height:3px;}}
-    QDockWidget::title, QLabel#titulo {{padding:5px;color:{acento};font-weight:700;}}
+    QDockWidget {{background:{panel_c};}}
+    QDockWidget::title {{background:{titulo_dock};padding:6px 8px;color:{acento};font-weight:700;
+        border-bottom:1px solid {borde};}}
+    QLabel#titulo {{padding:4px 5px;color:{acento};font-weight:700;}}
     QLabel#marca {{{marca_css}}}
     QLabel#submarca {{color:{borde_acento};font-weight:600;padding:0 6px;}}
-    QToolBar {{spacing:3px;padding:4px 6px;border-bottom:1px solid {borde};}}
-    QMenuBar {{background:{panel_c};border-bottom:1px solid {borde};spacing:2px;}}
+    QWidget#panel_explorador {{background:{panel_exp};}}
+    QTreeWidget#explorador, QListWidget#explorador {{background:{panel_exp};alternate-background-color:{tab_inact};
+        border:1px solid {borde};}}
+    QTreeWidget#explorador::item:selected, QListWidget#explorador::item:selected {{background:{seleccion};color:{texto};font-weight:700;}}
+    QListWidget#explorador::item {{padding:7px 8px;border-radius:4px;}}
+    QFrame#tarjeta, QFrame#tarjeta_calc {{background:{tarjeta_bg};border:1px solid {borde};
+        border-radius:6px;}}
+    QLabel#tarjeta_etq {{color:{borde_acento};font-size:{max(sz - 2, 7)}pt;font-weight:700;}}
+    QLabel#tarjeta_val {{color:{acento};font-size:{max(sz + 1, 9)}pt;font-weight:700;}}
+    QToolBar {{background:{panel_c};spacing:3px;padding:4px 6px;border-bottom:1px solid {borde};}}
+    QMenuBar {{background:{titulo_dock};border-bottom:1px solid {borde};spacing:2px;}}
     QMenuBar::item {{padding:5px 10px;border-radius:4px;background:transparent;}}
     QMenuBar::item:selected {{background:{btn_bg};}}
     QToolButton,QPushButton {{padding:5px 9px;border:1px solid transparent;border-radius:4px;}}
@@ -95,13 +110,14 @@ def tema(oscuro, fuente=None, tamano=None):
         border:1px solid {borde};gridline-color:{borde};}}
     QTableWidget,QPlainTextEdit,QAbstractSpinBox,QLabel#datos {{
         font-family:'{f_esc}';font-size:{sz_datos}pt;}}
-    QHeaderView::section {{background:{panel_c};padding:4px 6px;border:0;border-right:1px solid {borde};
+    QHeaderView::section {{background:{titulo_dock};padding:4px 6px;border:0;border-right:1px solid {borde};
         border-bottom:1px solid {borde};font-weight:700;}}
-    QTabBar::tab {{padding:6px 11px;border-top:2px solid transparent;}}
+    QTabBar::tab {{background:{tab_inact};padding:6px 11px;border-top:2px solid transparent;
+        border-right:1px solid {borde};}}
     QTabBar::tab:selected {{color:{acento};background:{fondo};border-top-color:{acento};font-weight:700;}}
     QLineEdit,QComboBox,QAbstractSpinBox {{padding:3px 5px;border:1px solid {borde};background:{fondo};}}
     QTreeWidget::item {{padding:4px 1px;}}
-    QStatusBar {{border-top:1px solid {borde};}}
+    QStatusBar {{background:{titulo_dock};border-top:1px solid {borde};}}
     """)
 
 
@@ -152,7 +168,11 @@ class Tabla(QTableWidget):
             None,
         )
         self._col_observacion = next(
-            (i for i, c in enumerate(campos) if c.strip().lower() in ("observación", "observacion")),
+            (
+                i
+                for i, c in enumerate(campos)
+                if c.strip().lower() in ("observación", "observacion", "recomendación", "recomendacion", "detalle")
+            ),
             None,
         )
         self.setHorizontalHeaderLabels(campos)
@@ -189,8 +209,20 @@ class Tabla(QTableWidget):
             return
         if col == self._col_clausula:
             self.mostrar_mensaje_clausula(item.text())
-        elif col == self._col_observacion and item.text().strip() not in ("", "—"):
-            QMessageBox.information(self, "Detalle de observación", item.text())
+            return
+        if self._col_observacion is not None:
+            partes = []
+            for j, cab in enumerate(self._campos):
+                w = self.cellWidget(fila, j)
+                if w is not None and hasattr(w, "currentText"):
+                    val = w.currentText()
+                else:
+                    it = self.item(fila, j)
+                    val = it.text().strip() if it is not None else ""
+                if val and val != "—":
+                    partes.append(f"{cab}: {val}")
+            if partes:
+                QMessageBox.information(self, "Detalle completo", "\n\n".join(partes))
 
     def mostrar_mensaje_clausula(self, texto_clausula):
         titulo_dlg, detalle = explicar_clausula(texto_clausula)

@@ -142,9 +142,12 @@ class TestInterfazEscritorio(unittest.TestCase):
             v.act_bidireccional.setChecked(False)
             self.assertFalse(v.vistas.pestana_visible("bidir"))
 
-            # Explorador siempre alineado al inicio a la izquierda (elipsis derecha) y EVENTOS con ajuste de línea
+            # Explorador siempre alineado al inicio a la izquierda (elipsis derecha) y EVENTOS compacto (doble clic para ver todo)
             self.assertEqual(v.arbol.textElideMode(), Qt.TextElideMode.ElideRight)
-            self.assertTrue(v.vistas.ev.wordWrap())
+            self.assertEqual(v.arbol.objectName(), "explorador")
+            self.assertFalse(v.vistas.ev.wordWrap())
+            self.assertIn("QTreeWidget#explorador", self.app.styleSheet())
+            self.assertIn("QFrame#tarjeta", self.app.styleSheet())
 
             textos_ver = [a.text() for a in v.menu_ver.actions() if a.text()]
             self.assertIn("Tema oscuro", textos_ver)
@@ -186,6 +189,33 @@ class TestInterfazEscritorio(unittest.TestCase):
             self.assertIsNotNone(v.resumen_rec)
             self.assertGreater(v.vistas.panel_rec.tabla.rowCount(), 0)
             self.assertFalse(v.vistas.banner_rec.isHidden())
+            self.assertTrue(v.vistas.btn_calculos.isEnabled())
+            self.assertEqual(v.vistas.tarjetas["cierre"].text(), "OK")
+            self.assertIn("nm", v.vistas.tarjetas["lambda"].text())
+
+            # Bloqueo de archivos duplicados por nombre (sin importar ruta ni mayúsculas)
+            nuevas, dups = v._filtrar_duplicados([ruta, ruta.upper(), "/otra/carpeta/nueva.pdf"])
+            self.assertEqual(len(nuevas), 1)
+            self.assertEqual(len(dups), 2)
+
+            # Memoria de cálculos paso a paso
+            from imloptic.interfaz.calculos import DialogoCalculos, construir_resumen_calculos
+
+            bloques = construir_resumen_calculos(
+                v.sesion.activa.resultado,
+                v.sesion.cfg,
+                res_ventanas=v.ventanas,
+                res_bidir=v.bidir,
+            )
+            self.assertGreaterEqual(len(bloques), 6)
+            dlg_calc = DialogoCalculos(v, v.sesion.activa.resultado, v.sesion.cfg, res_ventanas=v.ventanas)
+            dlg_calc.close()
+
+            # Doble clic en fila de EVENTOS muestra toda la información completa
+            with patch.object(QMessageBox, "information") as mock_ev_msg:
+                v.vistas.ev._al_doble_clic_celda(0, 0)
+                self.assertEqual(mock_ev_msg.call_count, 1)
+                self.assertIn("Observación:", mock_ev_msg.call_args[0][2])
 
             # Doble clic en columna Cláusula de Secciones dispara mensaje con detalle normativo
             with patch.object(QMessageBox, "information") as mock_msg:
